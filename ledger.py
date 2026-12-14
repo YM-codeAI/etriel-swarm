@@ -42,7 +42,7 @@ PROTECTED_KINDS = frozenset({
 })
 
 # 人間の承認として数える来歴チャネル
-# （/waiting の画面操作だけを承認経路とする。Slack はエージェントが
+# （承認待ち画面の操作だけを承認経路とする。チャットはエージェントが
 # 人間名義のアカウントで投稿しているため、来歴の根拠にしない）
 HUMAN_APPROVAL_CHANNELS = frozenset({"waiting-ui"})
 
@@ -208,7 +208,7 @@ def verify_chain(path: PathLike) -> dict:
             continue
         # chain_migration が有効なのは prev_hash を持つ最初の行のときだけ。
         # チェーン途中の2件目（直接追記）は legacy 照合の上書きに使わせず
-        # broken に入れる（2026-12-12 くろーど再レビュー）
+        # broken に入れる（2026-12-12 レビュアー役エージェント再レビュー）
         is_first_chained = not chain_started
         chain_started = True
         checked += 1
@@ -302,7 +302,7 @@ def locked(path: PathLike):
 
 # OS のファイルロックを上限時間つきで取得し、解放関数を返す
 # Windows の LK_LOCK は約10回で諦めて OSError になるため、非ブロッキングで
-# 自分で再試行し、待ち時間の上限を明示する（くろーどの再レビュー指摘）
+# 自分で再試行し、待ち時間の上限を明示する（レビュアー役エージェントの再レビュー指摘）
 def _acquire_file_lock(handle, lock_path: Path):
     # 取得を諦める時刻
     deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS

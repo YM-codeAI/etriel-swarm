@@ -46,7 +46,7 @@ def write_keyring_files(folder, public_key):
         "fingerprint": signing.fingerprint_of(public_key),
     }), encoding="utf-8")
     (folder / "README.md").write_text(
-        "# etriel-harmony\n\n<!-- etriel-keyring -->\n```\n"
+        "# etriel\n\n<!-- etriel-keyring -->\n```\n"
         + signing.normalize_public_key(public_key) + "\n"
         + "fingerprint: " + signing.fingerprint_of(public_key) + "\n```\n",
         encoding="utf-8",
@@ -645,7 +645,7 @@ def test_fake_w_update_does_not_consume_approval(pinned, tmp_path):
 
 
 # release_payload と正規化JSONは NaN・Infinity を署名対象にしないこと
-# （2026-12-12 くろーど補足）
+# （2026-12-12 レビュアー役エージェント補足）
 def test_release_payload_rejects_non_finite():
     signed_at = now_iso()
     expires_at = iso_after(signed_at, 1)
@@ -661,7 +661,7 @@ def test_release_payload_rejects_non_finite():
 
 # 検証結果は valid／invalid／unverifiable に分かれ、監査でも
 # 「署名が合わない」と「検証できなかった」が混ざらないこと
-# （2026-12-12 くろーど補足）
+# （2026-12-12 レビュアー役エージェント補足）
 def test_verify_status_distinguishes_unverifiable(pinned, tmp_path, monkeypatch):
     key_path, public_key = pinned
     path = tmp_path / "ledger.jsonl"
@@ -696,7 +696,7 @@ def test_verify_status_distinguishes_unverifiable(pinned, tmp_path, monkeypatch)
 
 
 # 同じ signed_at で adopted／rejected が食い違うと W更新は拒否され、
-# 後刻の新しい nonce の再承認では通ること（2026-12-12 くろーど再レビュー）。
+# 後刻の新しい nonce の再承認では通ること（2026-12-12 レビュアー役エージェント再レビュー）。
 # 食い違う2件はどちらも完全有効なので各々の nonce は「1回目」として
 # 消費される（重複扱いにはならない）が、新しい nonce の再承認は塞がれない
 def test_same_signed_at_conflict_then_reapproval(pinned, tmp_path):
@@ -749,7 +749,7 @@ def test_audit_suppression_id_update_details(pinned, tmp_path):
     }]
 
 
-# 監査の signed_at_ts_skew は向きで分ける（2026-12-12 くろーど中）：
+# 監査の signed_at_ts_skew は向きで分ける（2026-12-12 レビュアー役エージェント中）：
 # signed_at が ts より未来で許容5分超だけを拾い、過去向きは skew に
 # 出さず、有効期間の半分以上たってから追記されたものだけ
 # signed_at_late_append に出すこと
@@ -782,7 +782,7 @@ def test_audit_signed_at_ts_skew(tmp_path, monkeypatch):
         # signed_at 無しの emotion（対象外）
         {"id": "e2", "kind": "emotion", "ts": iso(0), "value": 10},
         # 承認：遅れ25時間・有効期間7日（半分=3.5日以内だが絶対値24時間超。
-        # late_append に出る。2026-12-12 くろーど小）
+        # late_append に出る。2026-12-12 レビュアー役エージェント小）
         {"id": "d4", "kind": "decision", "ts": iso(0), "signed_at": iso(-25 * 60),
          "expires_at": iso(5 * 24 * 60 + 23 * 60)},
         # 承認：遅れ23時間・有効期間7日（どちらも超えない。出ない）
@@ -946,7 +946,7 @@ def test_cli_default_expiry_and_signing_record_line(pinned, tmp_path, capsys):
 
 
 # 期限切れ承認は監査で invalid と混ぜず expired として別枠に出ること
-# （2026-12-12 くろーど小指摘。未確認の expires_at で原因を混ぜない）
+# （2026-12-12 レビュアー役エージェント小指摘。未確認の expires_at で原因を混ぜない）
 def test_expired_approval_is_separate_in_audit(pinned, tmp_path):
     key_path, public_key = pinned
     path = tmp_path / "ledger.jsonl"
@@ -974,7 +974,7 @@ def test_expired_approval_is_separate_in_audit(pinned, tmp_path):
 # 署名の有効期間の上限は検証側にあること（CLI 既定に頼らない）。
 # 長すぎる解除署名（365日）と未来の signed_at の解除署名は拒否され、
 # 長すぎる承認署名（上限7日超）は承認に数えず nonce も消費しないこと。
-# 2026-12-12 くろーど再レビュー中1
+# 2026-12-12 レビュアー役エージェント再レビュー中1
 def test_signature_validity_caps_enforced_by_verifier(pinned, tmp_path):
     key_path, public_key = pinned
     path = tmp_path / "ledger.jsonl"
@@ -1044,7 +1044,7 @@ def test_signature_validity_caps_enforced_by_verifier(pinned, tmp_path):
     assert swarm.append_w_update(path, proposal["id"], "", "")["kind"] == "w_update"
 
     # 承認の境界：ちょうど7日は通り、7日＋1秒は承認に数えない
-    # （< と ≤ の取り違え検出。2026-12-12 くろーど小）
+    # （< と ≤ の取り違え検出。2026-12-12 レビュアー役エージェント小）
     proposal_cap = swarm.append_w_proposal(path, "提案・境界", "本文", direction="north", eta=0.05)
     append_human_decision(path, proposal_cap, **signed_approval_fields(
         key_path, proposal_cap, signed_at=signed_at, expires_at=iso_after(signed_at, 7),
@@ -1073,7 +1073,7 @@ def test_signature_validity_caps_enforced_by_verifier(pinned, tmp_path):
 
 # --record-file の事前確認は実際に追記モードで開く形で、署名後の記録
 # 書き込みが失敗しても署名JSONは出て、終了コードは0以外になること
-# （署名を捨てて再署名させない。2026-12-12 くろーど再レビュー小）
+# （署名を捨てて再署名させない。2026-12-12 レビュアー役エージェント再レビュー小）
 def test_record_file_failure_keeps_signature(pinned, tmp_path, capsys, monkeypatch):
     key_path, public_key = pinned
     path = tmp_path / "ledger.jsonl"
@@ -1272,7 +1272,7 @@ def test_sign_rotation_cli(pinned, tmp_path, monkeypatch, capsys):
     assert entry["kind"] == "key_rotation"
 
 
-# ローテーション後の旧鍵署名の持ち込み防止（2026-12-13 くろーど
+# ローテーション後の旧鍵署名の持ち込み防止（2026-12-13 レビュアー役エージェント
 # レビュー高1）：A→B→C の連鎖で、A 時代に記録された承認は監査で
 # valid のまま、B／C 時代に A・B で新しく署名した承認は、貼り戻しでも
 # 直接追記でも数えない。signed_at を過去に偽っても位置基準で弾く
@@ -1324,7 +1324,7 @@ def test_key_rotation_old_key_new_approval_rejected(pinned, tmp_path, monkeypatc
     assert all(w["approved"] for w in audit["w_updates"])
 
 
-# ローテーション署名の台帳への結びつけ（2026-12-13 くろーどレビュー小）：
+# ローテーション署名の台帳への結びつけ（2026-12-13 レビュアー役エージェントレビュー小）：
 # 署名後に台帳へ記録が足されたら、その署名では記録できない
 def test_key_rotation_bound_to_ledger_head(pinned, tmp_path, monkeypatch):
     old_key_path, old_public_key = pinned
@@ -1342,7 +1342,7 @@ def test_key_rotation_bound_to_ledger_head(pinned, tmp_path, monkeypatch):
     assert swarm.append_key_rotation(path, **fields)["kind"] == "key_rotation"
 
 
-# invalid ローテーションの位置（2026-12-13 くろーどレビュー中2）：
+# invalid ローテーションの位置（2026-12-13 レビュアー役エージェントレビュー中2）：
 # 現在の根以降の invalid は通常経路を止め、escape hatch で根を
 # 張り直した後は、根より前の invalid として監査にだけ残り止めない
 def test_invalid_rotation_before_current_root_does_not_block(pinned, tmp_path, monkeypatch):
@@ -1437,7 +1437,7 @@ def append_raw_entry(path, entry):
     return entry
 
 
-# id 重複による位置すり替え防止（2026-12-13 くろーどコード照合 高）：
+# id 重複による位置すり替え防止（2026-12-13 レビュアー役エージェントコード照合 高）：
 # A→B ローテーション後に漏えいした A 鍵で新しい提案への承認を署名し、
 # A 時代の decision と同じ id で直接追記しても、append_w_update は
 # 通らず、監査でも承認に数えず、id 重複が一覧に出ること
@@ -1509,7 +1509,7 @@ def test_key_rotation_duplicate_id_old_key_approval_rejected(pinned, tmp_path, m
     assert all(o["kind"] == "decision" for o in duplicates[decision_a["id"]])
 
 
-# 根を切り替えた enforcement の署名状態の併記（2026-12-13 くろーど
+# 根を切り替えた enforcement の署名状態の併記（2026-12-13 レビュアー役エージェント
 # コード照合 小）：本物の escape hatch は valid、署名の無いゴミ記録に
 # よる根の切り替えは signature_present=False・unsigned として見分けられる
 def test_root_change_enforcement_signature_status(pinned, tmp_path, monkeypatch):
@@ -1604,7 +1604,7 @@ def test_sign_axis_cli_and_record(pinned, tmp_path, monkeypatch, capsys):
     assert audit["current_axis"]["axis_hash"] == data["axis_hash"]
 
 
-# 軸の順序・層4・微調整の結び（2026-12-14 くろーどレビュー M16〜M18）：
+# 軸の順序・層4・微調整の結び（2026-12-14 レビュアー役エージェントレビュー M16〜M18）：
 # establish は最初だけ、adjust は決定後で w_update に結びついたものだけ、
 # 警告域では確定できず、直接追記された2件目の establish は監査で異常になる
 def test_axis_order_layer4_adjust_binding_and_audit(pinned, tmp_path, capsys):
@@ -1705,7 +1705,7 @@ def test_axis_order_layer4_adjust_binding_and_audit(pinned, tmp_path, capsys):
     assert audit["current_axis"]["axis_hash"] == second["axis_hash"]
 
     # 無効な記録が混ざっても、正しい adjust は通る（直前の軸は最新の
-    # 有効な記録で数える。2026-12-14 くろーど再確認の小）。
+    # 有効な記録で数える。2026-12-14 レビュアー役エージェント再確認の小）。
     # 先に、同じ w_update を使う無効な adjust を直接追記して塞ごうとする
     proposal2 = swarm.append_w_proposal(path, "軸の微調整2", "本文", direction="north", eta=0.02)
     append_human_decision(path, proposal2, **signed_approval_fields(key_path, proposal2))

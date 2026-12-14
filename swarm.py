@@ -20,7 +20,7 @@ VOTE_VALUES = frozenset({"for", "against", "abstain"})
 
 # クォーラム：判定に必要な最低系統数（暫定値。1系統だけでは採択候補にしない）
 # 数えるのは棄権を除き賛否を出した系統のみ。PILOT-02 の実票が出たら見直す
-# （2026-12-12、くろーどのレビュー回答を受けて明記）
+# （2026-12-12、レビュアー役エージェントのレビュー回答を受けて明記）
 MIN_LINEAGES = 2
 
 # eta の上限（確定値。2026-12-13、天音決定）。
@@ -33,7 +33,7 @@ MIN_LINEAGES = 2
 # ずれの大きさの固定換算（確定値）
 DEVIATION_SIZE_VALUES = {"small": 0.02, "medium": 0.05, "large": 0.10}
 # eta の上限は固定換算の「大」から導く（別々の定数にすると片方だけ
-# 変えたときに食い違うため。2026-12-14 くろーどレビュー小）
+# 変えたときに食い違うため。2026-12-14 レビュアー役エージェントレビュー小）
 ETA_MAX = DEVIATION_SIZE_VALUES["large"]
 # 軸項目ごとのずれ累積の上限（分母）
 AXIS_DEVIATION_LIMIT = 1.0
@@ -42,7 +42,7 @@ AXIS_DEVIATION_THRESHOLD = 0.5
 # 注意：いまは確定値を定数として固定しただけで、ずれの累積計算そのものは
 # まだ実装していない（DEVIATION_SIZE_VALUES／AXIS_DEVIATION_LIMIT／
 # AXIS_DEVIATION_THRESHOLD を使う計算は無い。ETA_MAX だけが w_proposal／
-# w_update の eta 上限検査に使われている。2026-12-14 くろーどレビュー軽微）
+# w_update の eta 上限検査に使われている。2026-12-14 レビュアー役エージェントレビュー軽微）
 
 # 人間承認の有効期限（暫定値。使われていない adopted が何か月後でも有効なまま
 # 残らないようにする。署名つき承認は署名内の expires_at（CLI既定2日）が
@@ -51,10 +51,10 @@ APPROVAL_MAX_AGE_DAYS = 30
 
 # signed_at が現在（または w_update の ts）より未来でも許容する時計ずれ
 # （天音の手元時計と台帳側の時計の数分のずれで正規の承認を弾かないため。
-# 2026-12-12 くろーど再レビュー。これを超える未来は従来どおり拒否する）
+# 2026-12-12 レビュアー役エージェント再レビュー。これを超える未来は従来どおり拒否する）
 SIGNED_AT_FUTURE_TOLERANCE = timedelta(minutes=5)
 
-# 監査の signed_at_ts_skew は向きで分ける（2026-12-12 くろーど再レビュー中）：
+# 監査の signed_at_ts_skew は向きで分ける（2026-12-12 レビュアー役エージェント再レビュー中）：
 # signed_at が ts より未来の向きは、許容5分を超えたら append 側で弾かれるはず
 # なので、監査で1件でも出たら異常（時計の狂いか、検証を通らない経路での追記）。
 # signed_at が ts より過去の向きは「署名してから貼り戻す」通常の流れで、
@@ -64,7 +64,7 @@ SIGNED_AT_FUTURE_TOLERANCE = timedelta(minutes=5)
 # なる（承認7日なら3.5日まで出ない）ため、絶対値の上限も併用する：
 # 承認（decision）は24時間、解除（emotion）は1時間を超える遅れでも出す。
 # late_append は要確認の一覧で、invalid 扱いにはしない
-# （2026-12-12 くろーど再レビュー小）
+# （2026-12-12 レビュアー役エージェント再レビュー小）
 LATE_APPEND_ABSOLUTE_DELAY = {
     "decision": timedelta(hours=24),
     "emotion": timedelta(hours=1),
@@ -73,7 +73,7 @@ LATE_APPEND_ABSOLUTE_DELAY = {
 # 署名の有効期間の上限（検証側の上限。CLI の既定・README はエージェントが
 # 書き換えられるため、長く有効な署名や未来の signed_at はここで弾く。
 # 承認は既定2日に対して上限7日、解除は既定1時間に対して上限24時間。
-# 2026-12-12 くろーど再レビュー中1：解除365日・signed_at 2日先が通った）
+# 2026-12-12 レビュアー役エージェント再レビュー中1：解除365日・signed_at 2日先が通った）
 APPROVAL_SIGNATURE_MAX_VALIDITY = timedelta(days=signing.APPROVAL_MAX_VALID_DAYS)
 RELEASE_SIGNATURE_MAX_VALIDITY = timedelta(hours=signing.RELEASE_MAX_VALID_HOURS)
 
@@ -227,7 +227,7 @@ def _key_chain(entries: list, keyring: dict) -> dict:
     seen_signatures = set()
     # 先頭指紋の履歴（記録位置 index の直後からその指紋が先頭になる）。
     # 承認・解除・チェックポイントの検証は「その記録が台帳へ入った
-    # 時点で先頭だった鍵」でだけ行うために使う（2026-12-13 くろーど
+    # 時点で先頭だった鍵」でだけ行うために使う（2026-12-13 レビュアー役エージェント
     # レビュー高1：ローテーション後に旧鍵で新しく署名した承認を、
     # signed_at を過去に偽って通す経路を、台帳上の位置で閉じる）
     head_history = []
@@ -252,7 +252,7 @@ def _key_chain(entries: list, keyring: dict) -> dict:
                     # _key_chain は署名を検証せず根の切り替えとして
                     # 受け付けるため、署名の無いゴミ記録による切り替えと
                     # 本物の escape hatch を監査・警告で見分けられるよう
-                    # 併記する（2026-12-13 くろーどコード照合 小）
+                    # 併記する（2026-12-13 レビュアー役エージェントコード照合 小）
                     "signature_present": bool(e.get("signature")),
                 })
             head = fingerprint
@@ -338,10 +338,10 @@ def _head_fingerprint_before(chain: dict, index: int):
     return head
 
 
-# 署名まわりの即時警告（/waiting の常時表示用。2026-12-13 くろーど
+# 署名まわりの即時警告（承認待ち画面 の常時表示用。2026-12-13 レビュアー役エージェント
 # レビュー中1：escape hatch の検出を月1回監査だけにしない）。
 # 連鎖の根が変わった記録と、現在の根以降の invalid ローテーションを
-# 返す。月次監査を待たず、/waiting を開いた時点で気づけるようにする
+# 返す。月次監査を待たず、承認待ち画面 を開いた時点で気づけるようにする
 def signing_alerts(entries: list) -> list:
     # keyring なしでも連鎖の形（根の変化・invalid）は辿れる
     chain = _key_chain(entries, {})
@@ -359,7 +359,7 @@ def signing_alerts(entries: list) -> list:
     return alerts
 
 
-# 署名を検証する（2026-12-13 くろーどレビュー高1で位置基準に変更）。
+# 署名を検証する（2026-12-13 レビュアー役エージェントレビュー高1で位置基準に変更）。
 # at_index（台帳内の記録位置）を渡した場合は、その記録が入った時点で
 # 連鎖の先頭だった鍵でだけ検証する：ローテーション前の承認・解除・
 # チェックポイントは当時の鍵で検証できるが、ローテーション後に旧鍵で
@@ -461,7 +461,7 @@ def _check_signing_enforcement(entries: list, keyring: dict) -> None:
 # 照合は含まない）。nonce／expires_at／signed_at が欠ける・読めない・
 # 期限が署名時刻以前の旧形式・不正形式は "invalid"。
 # 検証道具の時間切れ等で確かめられなかった場合は "unverifiable" と分け、
-# 監査で「署名が合わない」と混ぜない（2026-12-12 くろーど補足）
+# 監査で「署名が合わない」と混ぜない（2026-12-12 レビュアー役エージェント補足）
 def _approval_crypto_status(decision_entry: dict, keyring: dict, entries: list = None, at_index: int = None) -> str:
     # nonce（1回限りの乱数。短いものは手書き・推測として弾く）
     nonce = decision_entry.get("nonce")
@@ -489,9 +489,9 @@ def _approval_crypto_status(decision_entry: dict, keyring: dict, entries: list =
     # ただし id は直接追記なら自由に書けるため、既存記録の判定では
     # 呼び出し側が必ず at_index を渡すこと（渡さないと、同じ id の
     # 古い記録の位置で検証され、ローテーション後に旧鍵で署名した
-    # 承認が当時の鍵で valid になる。2026-12-13 くろーどコード照合 高）。
+    # 承認が当時の鍵で valid になる。2026-12-13 レビュアー役エージェントコード照合 高）。
     # 渡し忘れても危険側に倒れないよう、id が重複している場合は
-    # 位置を特定できないものとして invalid にする（同日くろーど小・任意）。
+    # 位置を特定できないものとして invalid にする（同日レビュアー役エージェント小・任意）。
     # 台帳に無い記録（新規）は現在の鍵でだけ検証する
     if at_index is None and entries is not None:
         # 同じ id を持つ記録の位置の一覧
@@ -516,7 +516,7 @@ def _approval_crypto_valid(decision_entry: dict, keyring: dict, entries: list = 
 # 署名つき decision が「承認として有効なすべての条件」を満たすか
 # （nonce 消費の条件。署名の外の項目だけ不正にしたコピーで nonce を
 # 消費して正規承認を塞ぐ妨害を防ぐため、暗号学的な正しさだけでは
-# 消費させない。2026-12-12 くろーど再レビュー高1）
+# 消費させない。2026-12-12 レビュアー役エージェント再レビュー高1）
 # 条件：人間の decided_by・人間承認チャネル・ref_scope="ledger"・
 # 対象 w_proposal が台帳に存在し proposal_hash が現在値（旧形式含む）と一致
 def _signed_decision_fully_valid(entry: dict, entries: list, keyring: dict, at_index: int = None) -> bool:
@@ -576,7 +576,7 @@ def _duplicate_decision_indices(entries: list, keyring: dict) -> set:
 # 戻り値："valid"（署名検証OK）／"invalid"（署名はあるが検証NG・内容不一致・
 # nonce／expires_at 欠落・重複）／"expired"（期限切れ。署名自体が
 # invalid の場合は invalid を優先し、未確認の expires_at で期限切れと
-# 署名不一致を混ぜない。2026-12-12 くろーど小指摘）／
+# 署名不一致を混ぜない。2026-12-12 レビュアー役エージェント小指摘）／
 # "unverifiable"（検証道具の時間切れ等で確かめられなかった。
 # 承認には数えない）／
 # "unsigned"（署名なし＝旧形式）／"not-configured"（鍵未設定で検証自体が無い）
@@ -623,7 +623,7 @@ def _approval_signature_status(decision_entry: dict, proposal: dict, keyring: di
 # 人間採否の「最新」を決める。署名設定後は台帳への追記順ではなく
 # 署名に含まれる signed_at の新しいほうを正とする（adopted／rejected の
 # 署名を手にしたエージェントが追記順を逆にして天音の意図を反転する
-# 経路を閉じる。2026-12-12 くろーど再レビュー高1）。
+# 経路を閉じる。2026-12-12 レビュアー役エージェント再レビュー高1）。
 # 同じ signed_at で採否が食い違う場合は意図を特定できないため
 # (None, None) を返し、再承認を要求する（安全側）。
 # 未設定（旧形式）は従来どおり台帳内の位置で決める
@@ -986,7 +986,7 @@ def _append_emotion_locked(path, title: str, body: str, /, *, value: float, sour
         raise ValueError("source must be a non-empty string")
     ledger.reject_extra_collisions(extra, {"value", "source", "channel"})
     # 非対称な解除：抑制中から解除（|E|≤70）する記録は、人間の承認経路
-    # （/waiting の画面操作）からだけ書ける。エージェントが感情記録を1件
+    # （承認待ち画面の操作）からだけ書ける。エージェントが感情記録を1件
     # 足して自分で抑制を外す経路を、通常の API では塞ぐ
     entries = ledger.list_entries(path)
     # 現在の層4状態（抑制中なら抑制の元 entry の id つき）
@@ -1134,7 +1134,7 @@ def _current_emotion_state(entries: list) -> dict:
                 # suppression_id を更新するのは |E|>=85 の記録だけ。
                 # 71〜84 の「抑制を維持するだけ」の記録では更新しない
                 # （その範囲の記録で解除署名が無効にならないようにする。
-                # 2026-12-12 くろーど再レビュー高2）
+                # 2026-12-12 レビュアー役エージェント再レビュー高2）
                 suppression_id = e.get("id")
     current["suppression_id"] = suppression_id
     return current
@@ -1149,7 +1149,7 @@ def _reject_if_suppressed(entries: list) -> None:
 # 層4が警告域・抑制中のどちらでも ValueError で拒否する（軸の確定用。
 # 設計書は「感情が大きい最中に軸を動かす確定はしない」としており、
 # establish／adjust の記録は平常域でだけ受け付ける。
-# 2026-12-14 くろーどレビュー M17）
+# 2026-12-14 レビュアー役エージェントレビュー M17）
 def _reject_if_warning_or_suppressed(entries: list) -> None:
     # 現在の層4状態
     state = _current_emotion_state(entries)["state"]
@@ -1410,7 +1410,7 @@ def record_axis(path, data: dict) -> dict:
         # 現在有効な軸（最新の有効な記録）。直前の軸の数え方は監査の
         # current_axis とそろえる：直接追記された無効な axis_record を
         # 直前の軸として数えると、正しい adjust が通らなくなる
-        # （2026-12-14 くろーど再確認の小）
+        # （2026-12-14 レビュアー役エージェント再確認の小）
         keyring = _keyring_for(path)
         audit = monthly_audit(entries, keyring=keyring)
         current_axis = audit["current_axis"]
@@ -1516,20 +1516,20 @@ def record_axis(path, data: dict) -> dict:
         )
 
 
-# 現在の層4状態を返す公開入口（/waiting の署名貼り戻しUIが
+# 現在の層4状態を返す公開入口（承認待ち画面 の署名貼り戻しUIが
 # suppression_id を表示するために使う。中身は _current_emotion_state）
 def current_emotion_state(entries: list) -> dict:
     return _current_emotion_state(entries)
 
 
-# W提案のハッシュを返す公開入口（/waiting の署名貼り戻しUIが
+# W提案のハッシュを返す公開入口（承認待ち画面 の署名貼り戻しUIが
 # 署名対象の提案ハッシュを表示するために使う）
 def w_proposal_hash(proposal: dict) -> str:
     return _proposal_hash(proposal)
 
 
 # 署名つき承認（sign-approval の出力JSON）を検証して decision として
-# 台帳へ記録する（/waiting の署名貼り戻しUI用。2026-12-13 実装）。
+# 台帳へ記録する（承認待ち画面 の署名貼り戻しUI用。2026-12-13 実装）。
 # 秘密鍵は受け取らない：署名済みJSONだけを検証する。
 # 検証を通らないものは記録せず ValueError（理由つき）にする。
 # 記録する decision は decided_by="human"・approval_channel="waiting-ui"・
@@ -1611,7 +1611,7 @@ def record_signed_approval(path, data: dict) -> dict:
             path,
             proposal_id,
             f"W更新の採否（{decision}）",
-            "/waiting の署名貼り戻しで記録した人間承認",
+            "承認待ち画面 の署名貼り戻しで記録した人間承認",
             decision=decision,
             votes=[{"lineage": "human", "vote": "for" if decision == "adopted" else "against"}],
             counterevidence=False,
@@ -1627,7 +1627,7 @@ def record_signed_approval(path, data: dict) -> dict:
 
 
 # 署名つき抑制解除（sign-release の出力JSON）を検証して emotion として
-# 台帳へ記録する（/waiting の署名貼り戻しUI用）。
+# 台帳へ記録する（承認待ち画面 の署名貼り戻しUI用）。
 # 検証そのものは append_emotion の抑制解除検査（suppression_id・期限・
 # 署名）に任せ、ここでは形の確認と人間チャネルでの記録だけを行う
 def record_signed_release(path, data: dict) -> dict:
@@ -1640,7 +1640,7 @@ def record_signed_release(path, data: dict) -> dict:
     return append_emotion(
         path,
         "層4抑制の解除",
-        "/waiting の署名貼り戻しで記録した人間による抑制解除",
+        "承認待ち画面 の署名貼り戻しで記録した人間による抑制解除",
         value=float(value),
         source="human",
         channel="waiting-ui",
@@ -1914,7 +1914,7 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
             "before_checkpoint": before_checkpoint,
             "approval_signature": signature_status,
         })
-    # ②'軸記録（axis_record）の検証（2026-12-14 くろーどレビュー M18）。
+    # ②'軸記録（axis_record）の検証（2026-12-14 レビュアー役エージェントレビュー M18）。
     # 直接追記された axis_record を見つけられるのは監査だけなので、承認や
     # 解除と同じく台帳上の位置で署名を検証し直し、invalid／unverifiable と
     # 2件目以降の establish を分けて出す。現在有効な軸（最新の有効な記録の
@@ -1932,7 +1932,7 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
     # 直前の軸記録（順序判定用）。数えるのは有効な記録だけ：無効な
     # 直接追記を直前の軸にすると current_axis（最新の有効な記録）と
     # 食い違い、正しい adjust が order_ok=False になる
-    # （2026-12-14 くろーど再確認の小）
+    # （2026-12-14 レビュアー役エージェント再確認の小）
     previous_axis = None
     # establish の件数（2件目以降は異常として分ける）
     establish_count = 0
@@ -2087,7 +2087,7 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
     suppression_id_updates = 0
     # その更新が起きた各 emotion 記録の詳細（書き手 source／channel を
     # 含め、誰の記録で解除署名が無効になったかを監査で追えるようにする。
-    # 2026-12-12 くろーど再レビュー）
+    # 2026-12-12 レビュアー役エージェント再レビュー）
     suppression_id_update_details = []
     # 直前の層4状態
     previous_state = "normal"
@@ -2250,7 +2250,7 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
         })
 
     # ⑦台帳の ts と署名対象の signed_at のずれ（向きで分ける。
-    # 2026-12-12 くろーど再レビュー中：絶対値で見ると、署名から数時間後に
+    # 2026-12-12 レビュアー役エージェント再レビュー中：絶対値で見ると、署名から数時間後に
     # 貼り戻された普通の承認が大量に出て、本当に見たい記録が埋もれる）
     # signed_at_ts_skew：signed_at が ts より未来で許容5分超のものだけ。
     # append 側で弾かれるはずなので、1件でも出たら異常として見る。
@@ -2311,7 +2311,7 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
     # 重複は台帳への直接追記でしか起きないため異常として出す。
     # 同じ id の古い記録の位置で署名検証される経路は at_index で
     # 塞いだが、重複自体も監査で見えるようにする。
-    # 2026-12-13 くろーどコード照合 高）
+    # 2026-12-13 レビュアー役エージェントコード照合 高）
     # id ごとの出現位置と kind の一覧
     positions_by_id = {}
     for i, e in enumerate(entries):
@@ -2328,7 +2328,7 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
     # 根を切り替えた enforcement（escape hatch）の署名状態を併記する
     # （_key_chain は署名を検証せず根の切り替えとして受け付けるため、
     # 署名の無いゴミ記録による切り替えと本物の escape hatch を
-    # 見分けられるようにする。2026-12-13 くろーどコード照合 小）
+    # 見分けられるようにする。2026-12-13 レビュアー役エージェントコード照合 小）
     # enforcement id から署名状態への対応
     enforcement_status_by_id = {
         item["id"]: item["signature"] for item in signing_enforcements
@@ -2357,7 +2357,7 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
             # 鍵ローテーション連鎖の先頭と、旧鍵紛失時の escape hatch 検出
             "key_chain_head_fingerprint": key_chain["head_fingerprint"],
             "key_rotation_escape_hatch": key_chain["escape_hatch"],
-            # 根が変わった記録（escape hatch）の一覧。/waiting の
+            # 根が変わった記録（escape hatch）の一覧。承認待ち画面 の
             # 即時警告（signing_alerts）と同じ材料を監査にも残す
             "key_root_changes": key_root_changes,
             "invalid_key_rotation_ids": key_chain["invalid_rotation_ids"],

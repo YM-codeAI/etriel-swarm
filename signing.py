@@ -9,7 +9,7 @@
 #   ①このファイルの定数 PINNED_PUBLIC_KEY / PINNED_FINGERPRINT
 #   ②台帳と同じフォルダの設定 keyring.json
 #   ③README.md の etriel-keyring ブロック
-# 2026-12-12 のくろーど再レビューを受け、①が設定済み（configured）なら
+# 2026-12-12 のレビュアー役エージェント再レビューを受け、①が設定済み（configured）なら
 # ②③も存在して3か所すべて一致しなければ consistent=False とする
 # （1か所でも欠ける・食い違うと検証は止まる＝fail-closed）。
 # 3か所全部の書き換えは GitHubリポジトリ履歴との照合（外アンカー）で検出する。
@@ -35,9 +35,9 @@
 #   連鎖の先頭と現在の keyring が一致しなければ止める。
 #   旧鍵を失くした場合は旧鍵署名ができないため、新鍵を生成して3か所を
 #   書き換え、新しい enforcement を記録する escape hatch になる。
-#   この場合は連鎖が切れるため、/waiting の即時警告と月1回監査で
+#   この場合は連鎖が切れるため、承認待ち画面 の即時警告と月1回監査で
 #   escape hatch として検出され、人間が「本当に自分でやったか」を
-#   確認する前提の運用になる（2026-12-13 くろーどレビュー中1）。
+#   確認する前提の運用になる（2026-12-13 レビュアー役エージェントレビュー中1）。
 
 import argparse
 import base64
@@ -83,7 +83,7 @@ NONCE_MIN_LENGTH = 16
 
 # 承認署名の有効期限の既定（日数）。rejected 署名が台帳へ追記されずに
 # 残っても、古い adopted を長く塞がないよう短めにする
-# （2026-12-12 くろーど再レビュー。--expires-at／--valid-days で上書き可）
+# （2026-12-12 レビュアー役エージェント再レビュー。--expires-at／--valid-days で上書き可）
 APPROVAL_DEFAULT_VALID_DAYS = 2
 
 # 抑制解除署名の有効期限の既定（時間）。解除はその場で使うものなので
@@ -94,14 +94,14 @@ RELEASE_DEFAULT_VALID_HOURS = 1
 # 署名の有効期間の上限（検証側 swarm.py でも同じ値で弾く。CLI と README は
 # エージェントが書き換えられるため、上限は検証側のコードに置くのが本線で、
 # ここは「検証で弾かれる署名を作らせない」ための入口側の同じ上限。
-# 2026-12-12 くろーど再レビュー中1：解除365日・未来signed_atが通った）
+# 2026-12-12 レビュアー役エージェント再レビュー中1：解除365日・未来signed_atが通った）
 APPROVAL_MAX_VALID_DAYS = 7
 RELEASE_MAX_VALID_HOURS = 24
 
 
 # 署名対象の正規化JSON（キー順・区切りを固定し、検証側で同じバイト列を再現する。
 # NaN・Infinity は JSON として不正なので allow_nan=False で ValueError にする。
-# 2026-12-12 くろーど補足：署名の前に有限の値かを確認する）
+# 2026-12-12 レビュアー役エージェント補足：署名の前に有限の値かを確認する）
 def canonical_payload(payload: dict) -> bytes:
     return json.dumps(
         payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
@@ -180,7 +180,7 @@ def enforcement_payload(fingerprint: str, signed_at: str, nonce: str) -> dict:
 # 鍵ローテーションに旧鍵で署名する内容（旧指紋・新公開鍵・新指紋・
 # 署名時刻・1回限りの nonce・署名時点の台帳 head_hash。
 # head_hash を入れるのは、同じ署名を別の台帳・別の連鎖・別の位置へ
-# 貼り直せないようにするため（2026-12-13 くろーどレビュー小）。
+# 貼り直せないようにするため（2026-12-13 レビュアー役エージェントレビュー小）。
 # 記録側は key_rotation 記録の prev_hash（＝直前行のハッシュ）と
 # ledger_head_hash が一致することも確かめる。expires_at は入れない：
 # 移行記録は enforcement と同じく期限で無効化される形にしないため）
@@ -196,7 +196,7 @@ def rotation_payload(old_fingerprint: str, new_public_key: str, new_fingerprint:
     }
 
 
-# 軸項目の種類（設計書 層3。2026-12-14 くろーどレビュー：空でない dict で
+# 軸項目の種類（設計書 層3。2026-12-14 レビュアー役エージェントレビュー：空でない dict で
 # あれば何でも通る形にせず、最低限の形を署名側・記録側・監査で共通に確かめる）
 AXIS_ITEM_KINDS = frozenset({"value", "prohibition", "priority", "tradeoff"})
 
@@ -239,7 +239,7 @@ def axis_hash_of(axis: dict) -> str:
 
 
 # w_update 記録そのもののハッシュ（微調整の確定を、変更を決めた w_update に
-# id だけでなく中身でも結ぶため。2026-12-14 くろーどレビュー M16）
+# id だけでなく中身でも結ぶため。2026-12-14 レビュアー役エージェントレビュー M16）
 def w_update_hash_of(entry: dict) -> str:
     if not isinstance(entry, dict) or entry.get("kind") != "w_update":
         raise ValueError("w_update hash requires a w_update entry")
@@ -458,7 +458,7 @@ def _ssh_keygen_path() -> str:
 # 戻り値："valid"（検証OK）／"invalid"（署名が合わない・形式不正）／
 # "unverifiable"（時間切れ・ssh-keygen が既知パスに無い等で検証できなかった）。
 # 監査で「署名が合わない」と「検証できなかった」を分けて記録するため
-# （2026-12-12 くろーど補足）。unverifiable は承認としては数えない
+# （2026-12-12 レビュアー役エージェント補足）。unverifiable は承認としては数えない
 # （fail-closed）点は invalid と同じで、原因の切り分けだけが違う
 def verify_signature_status(public_key_line: str, payload: bytes, signature: str, purpose: str) -> str:
     if purpose not in NAMESPACES:
@@ -645,7 +645,7 @@ def _confirm(lines, yes: bool) -> bool:
 
 # 署名鍵に並ぶ公開鍵（.pub）から指紋を求める（無ければ空文字。
 # 署名記録に「どの鍵で署名したか」を残すため。ローテーション後の
-# 突き合わせ用。2026-12-12 くろーど再レビュー小）
+# 突き合わせ用。2026-12-12 レビュアー役エージェント再レビュー小）
 def _fingerprint_of_key(key_path: str) -> str:
     # 秘密鍵に並ぶ公開鍵ファイル
     pub_path = Path(str(key_path) + ".pub")
@@ -678,7 +678,7 @@ def _check_record_file(record_file: str) -> None:
 # 戻り値：記録ファイルへ書けたか（record_file 未指定なら True）。
 # 署名後の記録書き込みが失敗しても署名自体は捨てない：呼び出し側は
 # 署名JSONをそのまま出し、終了コードを0以外にして気づける形にする
-# （天音にもう一度署名させないため。2026-12-12 くろーど再レビュー小）
+# （天音にもう一度署名させないため。2026-12-12 レビュアー役エージェント再レビュー小）
 def _emit_signing_record(kind: str, fields, payload: dict, fingerprint: str = "", record_file: str = "") -> bool:
     # 署名対象の中身のハッシュ（正規化JSONの sha256）
     payload_hash = hashlib.sha256(canonical_payload(payload)).hexdigest()
@@ -1054,7 +1054,7 @@ def main(argv=None) -> int:
                 # 無効な axis_record が直接追記されていると最新≠現在有効な
                 # 軸になるため、--prev-axis-hash の明示指定があればそちらを
                 # 署名対象にする（表示して確認を取る。最終判定は record_axis
-                # が現在有効な軸と照合する。2026-12-14 くろーど再確認の小）
+                # が現在有効な軸と照合する。2026-12-14 レビュアー役エージェント再確認の小）
                 prev_axis_hash = str(axis_records[-1].get("axis_hash", ""))
                 if args.prev_axis_hash:
                     if args.prev_axis_hash != prev_axis_hash:

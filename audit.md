@@ -64,6 +64,6 @@ ref_scope の必須化は enforcement 有効化と同一切り替えにまとめ
 UI の追随前に台帳側だけ必須化しない。
 
 ## 手順
-1. 台帳（ai-mrs-ledger entries.jsonl）を読み、`monthly_audit_path` で材料を集める
+1. 台帳（台帳リポジトリの entries.jsonl）を読み、`monthly_audit_path` で材料を集める
 2. 3項目を1画面にまとめて天音へ報告する（異常があれば先頭に明示）
 3. 報告したことを台帳に記録する（kind="note"、タイトルに監査の年月）

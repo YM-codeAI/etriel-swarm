@@ -117,9 +117,9 @@ Drift that fits no item is received by an unclassified bucket; when the unclassi
 - `etriel-knowledge-seed-20261213.json`: initial knowledge items
 - `audit.md`, `night_mode.md`, `net_checklist.md`: operating notes for the audit, night mode, and bottom net
 - `keyring.example.json`: example keyring configuration
-- `main.py`, `test_main.py`: the web app of the operational original (ai-mrs), not part of ETRIEL's core. They are not included in the public version: they contain the operator's personal Tailscale host name in the default allowed hosts/origins, and they do not run standalone from a clone (they import modules that are not in this repository)
+- `main.py`, `test_main.py`: the web app of the operational system, not part of ETRIEL's core. They are not included in the public version: they contain the operator's personal Tailscale host name in the default allowed hosts/origins, and they do not run standalone from a clone (they import modules that are not in this repository)
 
-Note: this repository is the canonical copy of the public design and code (decided by the user on 2026-12-14). The operational original (ai-mrs, not public) is where it runs; changes made there are reflected here.
+Note: this repository is the canonical copy of the public design and code (decided by the user on 2026-12-14). The operational system (not public) is where it runs; changes made there are reflected here.
 
 ## Signing key verification
 

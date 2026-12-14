@@ -159,7 +159,7 @@ from swarm import run_gate, list_archived_minority
 def test_run_gate_adopt_candidate(tmp_path):
     # テスト用の台帳ファイルのパス
     path = tmp_path / "ledger.jsonl"
-    proposal = append_proposal(path, "提案A", "本文", lineage="muse", origin="ユー")
+    proposal = append_proposal(path, "提案A", "本文", lineage="muse", origin="coordinator")
     result = run_gate(
         path, proposal["id"], "提案A", "本文",
         votes=[
@@ -170,7 +170,7 @@ def test_run_gate_adopt_candidate(tmp_path):
         ],
         counterevidence=True,
         significant=True,
-        origin="ユー",
+        origin="coordinator",
         lineage="muse",
     )
     assert result["classification"] == "adopt-candidate"
@@ -186,7 +186,7 @@ def test_run_gate_adopt_candidate(tmp_path):
 def test_run_gate_archived_minority(tmp_path):
     # テスト用の台帳ファイルのパス
     path = tmp_path / "ledger.jsonl"
-    proposal = append_proposal(path, "提案B", "本文", lineage="anthropic", origin="まる")
+    proposal = append_proposal(path, "提案B", "本文", lineage="anthropic", origin="executor-b")
     result = run_gate(
         path, proposal["id"], "提案B", "本文",
         votes=[
@@ -197,7 +197,7 @@ def test_run_gate_archived_minority(tmp_path):
         ],
         counterevidence=False,
         significant=True,
-        origin="まる",
+        origin="executor-b",
         lineage="anthropic",
     )
     assert result["classification"] == "archived-minority"
@@ -212,7 +212,7 @@ def test_run_gate_archived_minority(tmp_path):
 def test_run_gate_tie_to_human(tmp_path):
     # テスト用の台帳ファイルのパス
     path = tmp_path / "ledger.jsonl"
-    proposal = append_proposal(path, "提案C", "本文", lineage="anthropic", origin="うみ")
+    proposal = append_proposal(path, "提案C", "本文", lineage="anthropic", origin="executor-c")
     result = run_gate(
         path, proposal["id"], "提案C", "本文",
         votes=[
@@ -223,7 +223,7 @@ def test_run_gate_tie_to_human(tmp_path):
         ],
         counterevidence=False,
         significant=True,
-        origin="うみ",
+        origin="executor-c",
         lineage="anthropic",
     )
     assert result["classification"] == "human"
@@ -240,11 +240,11 @@ def test_reexamine_minority_changes_state(tmp_path):
     ledger.append_knowledge(
         path, "提案B", "本文",
         state="archived-minority", depth="statement",
-        depends_on=["proposal-2"], origin="まる", lineage="anthropic",
+        depends_on=["proposal-2"], origin="executor-b", lineage="anthropic",
     )
     entry = reexamine_minority(
         path, "提案B", "環境変化のため再検定し、相互支持が得られた",
-        new_state="cross-checked", origin="ユー", lineage="muse",
+        new_state="cross-checked", origin="coordinator", lineage="muse",
         depends_on=["proposal-2"],
     )
     assert entry["state"] == "cross-checked"
@@ -261,7 +261,7 @@ def test_reexamine_minority_rejects_unknown(tmp_path):
     with pytest.raises(ValueError):
         reexamine_minority(
             path, "無い項目", "本文",
-            new_state="open", origin="ユー", lineage="muse", depends_on=[],
+            new_state="open", origin="coordinator", lineage="muse", depends_on=[],
         )
 
 
@@ -337,12 +337,12 @@ from swarm import append_proposal
 def test_append_proposal(tmp_path):
     # テスト用の台帳ファイルのパス
     path = tmp_path / "ledger.jsonl"
-    entry = append_proposal(path, "提案X", "本文", lineage="muse", origin="ユー")
+    entry = append_proposal(path, "提案X", "本文", lineage="muse", origin="coordinator")
     assert entry["kind"] == "knowledge"
     assert entry["state"] == "open"
     assert entry["lineage"] == "muse"
     with pytest.raises(ValueError):
-        append_proposal(path, "提案Y", "本文", lineage="", origin="ユー")
+        append_proposal(path, "提案Y", "本文", lineage="", origin="coordinator")
 
 
 # レビュー01 A1：汎用 append_entry では w_update / decision を直接書けないこと、
@@ -482,11 +482,11 @@ def test_eta_cap_proved_evidence_and_emotion_validation(tmp_path):
     with pytest.raises(ValueError):
         ledger.append_knowledge(
             path, "知識", "", state="proved", depth="formal",
-            depends_on=[], origin="ユー", lineage="muse",
+            depends_on=[], origin="coordinator", lineage="muse",
         )
     entry = ledger.append_knowledge(
         path, "知識", "", state="proved", depth="formal",
-        depends_on=[], origin="ユー", lineage="muse",
+        depends_on=[], origin="coordinator", lineage="muse",
         verifier_ref="lean:small_lemma_unconditional",
     )
     assert entry["verifier_ref"] == "lean:small_lemma_unconditional"
@@ -500,11 +500,11 @@ def test_eta_cap_proved_evidence_and_emotion_validation(tmp_path):
 def test_no_emotion_record_means_not_suppressed(tmp_path):
     # テスト用の台帳ファイルのパス
     path = tmp_path / "ledger.jsonl"
-    proposal = append_proposal(path, "提案", "本文", lineage="muse", origin="ユー")
+    proposal = append_proposal(path, "提案", "本文", lineage="muse", origin="coordinator")
     result = run_gate(
         path, proposal["id"], "提案", "本文",
         votes=[{"lineage": "muse", "vote": "for"}, {"lineage": "anthropic", "vote": "for"}],
-        counterevidence=False, significant=False, origin="ユー", lineage="muse",
+        counterevidence=False, significant=False, origin="coordinator", lineage="muse",
     )
     assert result["classification"] == "adopt-candidate"
 
@@ -526,19 +526,19 @@ def test_emotion_protected_and_release_requires_human_channel(tmp_path):
     with pytest.raises(ValueError):
         append_emotion(path, "感情入力", "", value=0)
     assert len(ledger.list_entries(path)) == 1
-    # 人間経路（/waiting）からの解除は通る
+    # 人間経路（承認待ち画面）からの解除は通る
     entry = append_emotion(path, "感情入力", "", value=70, channel="waiting-ui")
     assert entry["channel"] == "waiting-ui"
 
     # 文字列の感情値が台帳に混ざると、読み取りで止まる（抑制が黙って外れない）
     bad = tmp_path / "bad.jsonl"
     ledger._append_entry_unchecked(bad, "emotion", "感情入力", "", value="90")
-    proposal = append_proposal(bad, "提案", "本文", lineage="muse", origin="ユー")
+    proposal = append_proposal(bad, "提案", "本文", lineage="muse", origin="coordinator")
     with pytest.raises(ValueError):
         run_gate(
             bad, proposal["id"], "提案", "本文",
             votes=[{"lineage": "muse", "vote": "for"}, {"lineage": "anthropic", "vote": "for"}],
-            counterevidence=False, significant=False, origin="ユー", lineage="muse",
+            counterevidence=False, significant=False, origin="coordinator", lineage="muse",
         )
 
 
@@ -629,7 +629,7 @@ def test_concurrent_appends_do_not_interleave(tmp_path):
     assert len({e["title"] for e in entries}) == 100
 
 
-# 再レビュー（2026-12-12 くろーど）1・2・3：extra は note のみ、再承認は
+# 再レビュー（2026-12-12 レビュアー役エージェント）1・2・3：extra は note のみ、再承認は
 # 「もう一歩進める」意味で承認ごとに1件、eta は w_update 側でも上限を再確認する
 def test_w_update_extra_allowlist_reapproval_and_eta_recheck(tmp_path):
     path = tmp_path / "ledger.jsonl"
@@ -884,21 +884,21 @@ def test_run_gate_proposal_kind_single_run_and_no_partial(tmp_path):
     # emotion の id は提案として扱わない
     with pytest.raises(ValueError):
         run_gate(path, emotion["id"], "判定", "", votes=votes, counterevidence=False,
-                 significant=True, origin="ユー", lineage="muse")
-    proposal = append_proposal(path, "提案", "本文", lineage="muse", origin="ユー")
+                 significant=True, origin="coordinator", lineage="muse")
+    proposal = append_proposal(path, "提案", "本文", lineage="muse", origin="coordinator")
     # depth が不正なら gate_result も書かれない
     with pytest.raises(ValueError):
         run_gate(path, proposal["id"], "判定", "", votes=votes, counterevidence=False,
-                 significant=True, origin="ユー", lineage="muse", depth="bogus")
+                 significant=True, origin="coordinator", lineage="muse", depth="bogus")
     assert not any(e["kind"] == "gate_result" for e in ledger.list_entries(path))
     result = run_gate(path, proposal["id"], "判定", "", votes=votes, counterevidence=False,
-                      significant=True, origin="ユー", lineage="muse")
+                      significant=True, origin="coordinator", lineage="muse")
     # 票の lineage は正規化して記録される
     assert result["gate_result"]["votes"][0]["lineage"] == "muse"
     # 1提案1判定：同じ ref の再実行は弾かれる
     with pytest.raises(ValueError):
         run_gate(path, proposal["id"], "再判定", "", votes=votes, counterevidence=False,
-                 significant=True, origin="ユー", lineage="muse")
+                 significant=True, origin="coordinator", lineage="muse")
 
 
 # 再レビュー小：空白だけの lineage は票・採否・提案のどれでも弾かれる
@@ -915,7 +915,7 @@ def test_whitespace_only_lineage_rejected(tmp_path):
             decided_by="human:天音", approval_channel="waiting-ui",
         )
     with pytest.raises(ValueError):
-        append_proposal(path, "提案", "", lineage=" ", origin="ユー")
+        append_proposal(path, "提案", "", lineage=" ", origin="coordinator")
 
 
 # 再レビュー小：ロックは取り合いのときだけ再試行し、それ以外は即送出、期限で諦める
@@ -999,13 +999,13 @@ def test_append_proposal_kind_is_knowledge_and_gateable(tmp_path):
     from swarm import run_gate
 
     path = tmp_path / "ledger.jsonl"
-    proposal = append_proposal(path, "提案", "本文", lineage="muse", origin="ユー")
+    proposal = append_proposal(path, "提案", "本文", lineage="muse", origin="coordinator")
     assert proposal["kind"] == "knowledge"
     result = run_gate(
         path, proposal["id"], "判定", "",
         votes=[{"lineage": "muse", "vote": "for"},
                {"lineage": "anthropic", "vote": "for"}],
-        counterevidence=False, significant=False, origin="ユー", lineage="muse",
+        counterevidence=False, significant=False, origin="coordinator", lineage="muse",
     )
     assert result["classification"] == "adopt-candidate"
 
