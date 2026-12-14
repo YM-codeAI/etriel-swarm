@@ -1,0 +1,58 @@
+{
+  "note": "本番台帳への追記前の確認用データ（2026-12-13準備）。追記は天音確認後。",
+  "entries": [
+    {
+      "kind": "knowledge",
+      "title": "OpenAIプレプリント Thm 2.2 の系（element distinctness の n(log n)^σ 下界）",
+      "body": "2026-11-24のOpenAIプレプリント Thm 2.2 から、element distinctnessについて一般ブール回路で n(log n)^σ（σは正の定数）の下界が出るとZamir／Williamsが指摘し2026-12-04に報道。プレプリントで査読前。確認の深さ：報道のみ（abstract未満、本文未読）。出典：https://aiweekly.co/alerts/zamir-and-williams-find-openai-proof-hides-1970s-circuit-bound",
+      "state": "open",
+      "depends_on": [],
+      "origin": "報道（aiweekly.co）",
+      "lineage": "anthropic",
+      "depth": "report",
+      "ancestors": [
+        "openai-preprint-20261124:thm-2.2"
+      ],
+      "ancestors_confirmed_by": "",
+      "expansion": {
+        "next_step": "プレプリント本文を読み、Thm 2.2から系への変換を確認する",
+        "falsification": "変換が一般ブール回路で成立しない、またはσが固定定数でないことが分かる"
+      }
+    },
+    {
+      "kind": "knowledge",
+      "title": "Weis の Lean 版（標準公理のみ・定数を弱めた形式化と報道）",
+      "body": "Weisが標準公理のみを使い定数を弱めた版をLeanで形式化したと報道。確認の深さ：報道のみ（abstract未満）。祖先識別子 weis-lean-formalization:provisional-reported は正式な定理・補題単位の識別子が決まるまでの仮置き。",
+      "state": "open",
+      "depends_on": [],
+      "origin": "報道",
+      "lineage": "anthropic",
+      "depth": "report",
+      "ancestors": [
+        "openai-preprint-20261124:thm-2.2",
+        "weis-lean-formalization:provisional-reported"
+      ],
+      "ancestors_confirmed_by": "",
+      "expansion": {
+        "next_step": "Lean形式化の実物（リポジトリ・定理文）を確認する",
+        "falsification": "形式化が標準公理以外に依存する、または対象が別の主張であることが分かる"
+      }
+    },
+    {
+      "kind": "knowledge",
+      "title": "OpenAIの定理に依存しないとされる一般回路の超線形下界 Ω(n(loglog n)^γ) の主張",
+      "body": "天音提示（2026-12-12）。未公表・未検証、状態open。価値があるとすれば初の超線形ではなくThm 2.2に依存しない独立したルート。確認4項目：明示的関数か／祖先にThm 2.2等が入っていないか／γは固定定数か／形式化・検証状態。祖先は未申告のためancestorsは未記入（独立性不明として数えない）。",
+      "state": "open",
+      "depends_on": [],
+      "origin": "天音提示（2026-12-12）",
+      "lineage": "muse",
+      "depth": "abstract",
+      "ancestors": null,
+      "ancestors_confirmed_by": "",
+      "expansion": {
+        "next_step": "公表時に明示的関数・祖先の独立性・γ・検証状態を確認する",
+        "falsification": "祖先にThm 2.2・テンソルネットワーク・同じ変換が入っていることが分かる"
+      }
+    }
+  ]
+}
