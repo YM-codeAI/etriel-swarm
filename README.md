@@ -119,7 +119,7 @@ Drift that fits no item is received by an unclassified bucket; when the unclassi
 - `keyring.example.json`: example keyring configuration
 - `main.py`, `test_main.py`: the web app of the operational original (ai-mrs), not part of ETRIEL's core. They are not included in the public version: they contain the operator's personal Tailscale host name in the default allowed hosts/origins, and they do not run standalone from a clone (they import modules that are not in this repository)
 
-Note: the code in this repository is a mirror of the operational original (not public). The original is the canonical copy.
+Note: this repository is the canonical copy of the public design and code (decided by the user on 2026-12-14). The operational original (ai-mrs, not public) is where it runs; changes made there are reflected here.
 
 ## Signing key verification
 
@@ -130,6 +130,12 @@ The human signing public key and its fingerprint are pinned in three places — 
 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILLBdNxn3W/Ou7nOrR7wqOna32579ZYnT/gaFQ4ohadn
 fingerprint: SHA256:qI8oLmjJk3kj8INqsPIB5nDkjrKPOkcYXYEwvfPOTWM
 ```
+
+## References
+
+- The superlinear lower-bound claim Ω(n(loglog n)^γ) for general circuits, said not to depend on the OpenAI theorem: at present this has been announced only in a post on X (Twitter); it has not been written up as a paper, and it is unpublished and unverified (state `open`). The URL of that post could not be confirmed from the records available here, so it is not listed yet; it will be added once the author confirms it. This repository therefore cites the claim as a reference to that X post, not as an established result.
+- Places in this work that proceeded on the premise that the claim is true, or were set in motion by it: (1) the v6 design update (2026-12-12) was triggered by the claim, and its first version upgraded the compression-incompressibility discussion from a constant factor to superlinear — that upgrade was retracted in v6.1, because a circuit lower bound and ledger verification/compression cost are different quantities; (2) dependency-ancestor disjointness, the expansion-room fields, their implementation, and the registration of the three knowledge items (the Thm 2.2 corollary, the Weis Lean version, and this claim) were added so that the claim's independence could be checked — they are motivated by the claim but do not logically depend on it being true; (3) on 2026-12-13 the author said the work may proceed on the premise of this result. No part of the design or code assumes the bound itself is true; if the claim turns out to be false, the design stands and only the motivation changes.
+- Prior claim: from Thm 2.2 of the OpenAI preprint of 2026-11-24, an n(log n)^σ lower bound for element distinctness in general Boolean circuits was pointed out by Zamir / Williams and reported on 2026-12-04 (preprint, not yet peer-reviewed; read at report level only): https://aiweekly.co/alerts/zamir-and-williams-find-openai-proof-hides-1970s-circuit-bound
 
 ## License
 
