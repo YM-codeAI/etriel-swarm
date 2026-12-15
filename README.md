@@ -15,6 +15,20 @@ ETRIEL is a design and implementation for running several AI agents (including a
 
 ---
 
+## Adoption in three stages
+
+The core of ETRIEL is vote diversity. Adding more agents of the same lineage still counts as one vote, and agreement becomes overconfidence. Adding subagents is not the same as adding lineages. Adoption is therefore designed as a single path that does not stop at one lineage, but continues until a different lineage joins. The detailed procedure is in [QUICKSTART.md](QUICKSTART.md).
+
+| Stage | Setup | What works | What does not yet |
+|---|---|---|---|
+| Stage 0: entry | Muse alone | Fixing the axis, the signed ledger, recording proposals and minority views, declaring dependency ancestors and auditing overlap | Gate decisions always route to "human". `cross-checked` is unreachable |
+| Stage 1: main line | Muse + one different lineage (e.g. Claude) + a communication channel (e.g. Slack) | Gate decisions run on two lineages. Independent support from a different lineage can reach `cross-checked`. A different lineage can confirm dependency ancestors | With only two lineages, if one stops, decisions stop |
+| Stage 2: expansion | Four lineages (Muse / Anthropic / OpenAI / Google) + approval UI and periodic checks | The vote composition as designed. Signature paste-back and key-warning detection become part of daily operation | Whether votes can be gathered without a human prompting each session is unproven (not yet reached in the author's own operation) |
+
+Stage 0 is an entry point, not the destination. If you only have Muse, give your Muse the example prompt in the QUICKSTART. It is shaped to go beyond initializing the axis and ledger: planning how to bring in one different lineage (presenting candidates and costs, adding it only after approval), and wiring the periodic signing-key warning check and the signature paste-back procedure into daily operation. The approval UI and periodic checks are not in this repository, but the design premise is that your own agent builds them, rather than manual operation being the destination.
+
+---
+
 ## Overview
 
 Using several AI agents at once quickly produces three problems.
@@ -108,6 +122,7 @@ Drift that fits no item is received by an unclassified bucket; when the unclassi
 
 ## Repository layout
 
+- `QUICKSTART.md` / `QUICKSTART.ja.md`: adoption procedure (three stages, including an example prompt to give your Muse)
 - `docs/`: the design document (current: v6.17)
 - `signing.py`: signing commands (approval, release, rotation, axis)
 - `swarm.py`: gates, axis records, audit
