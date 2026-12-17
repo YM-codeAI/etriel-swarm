@@ -39,6 +39,10 @@ PROTECTED_KINDS = frozenset({
     # 軸専用名前空間 etriel-axis の署名検証を迂回できてしまうため。
     # 2026-12-13、天音決定）
     "axis_record",
+    # ずれ申告・確認印・確認フェーズの答え・命令者記録（v6.18。累積計算と
+    # 確認フェーズ発動に直結するため、検査つき専用関数からだけ書く）
+    "deviation_report", "deviation_review", "deviation_resolution",
+    "commander_note",
 })
 
 # 人間の承認として数える来歴チャネル

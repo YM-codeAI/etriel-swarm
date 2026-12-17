@@ -49,7 +49,7 @@ QUICKSTART.ja.md の3段階で進めてほしい。段階0（Muse単独）で終
 ```bash
 git clone <your-fork-url>
 cd etriel-swarm
-python -m pytest test_signing.py test_swarm.py -q   # 90件
+python -m pytest test_signing.py test_swarm.py -q   # 109件
 ```
 
 `ssh-keygen` が無い環境では署名系の一部がエラーになります。
@@ -187,6 +187,20 @@ audit = swarm.monthly_audit_path(p)                 # 軸記録・鍵連鎖・�
 alerts = swarm.signing_alerts(ledger.list_entries(p))  # 鍵の根の変化・無効なローテーション
 ```
 
+ずれと命令者の記録も同じ台帳に入ります。ずれは軸項目ごとに away（軸から離れる）と under（やれるのにやらなかった側）の両方向で累積し、0.5に達した項目は確認フェーズの対象になります。命令者には目標と軸の禁止事項だけを渡し、詳細は渡しません。権限は記録のみで、採否はゲート＋人間が決めます。確認フェーズの答え（`append_deviation_resolution`）は、人間承認チャネルを通った人間の決定記録（`decision_id`）が必須で、保留・一部取り入れの後は追加のずれが一定量（0.25）溜まるまで同じ確認は再発動しません。
+
+```python
+swarm.append_deviation_report(
+    p, "ずれの題", "理由", axis_item="unclassified", direction="under",
+    size="medium", origin="coordinator", lineage="muse",
+)
+swarm.append_commander_note(
+    p, "応援の題", "君なら出来る", goal="目標文",
+    origin="commander", lineage="anthropic",
+)
+print(swarm.deviation_accumulation(ledger.list_entries(p))["needs_confirmation_items"])
+```
+
 ## 手順7：別系統を1つ加える（段階1、本線）
 
 ここがETRIELの肝です。Muse単独のままでは、ゲート判定は常に人間に回り、`cross-checked` には届きません。別系統を1つ加えて2系統にすると、判定が回り始めます。
@@ -216,7 +230,7 @@ alerts = swarm.signing_alerts(ledger.list_entries(p))  # 鍵の根の変化・�
 - エージェント間の連絡経路（Slack等）と、各系統セッションの起動・集票
 - 署名鍵警告の定期チェック（`signing_alerts` を定期実行して通知する仕組み）
 - 夜間モードの実行基盤
-- ずれの累積計算（eta・閾値の定数は確定済みで、計算そのものは未実装です）
+- 確認フェーズの自動発動と承認画面表示（ずれの累積計算と発動判定は実装済みです。表示・通知は運用側で用意してください）
 - 統計ゲートのp値計算（フェーズ2）
 
 ## よくある詰まり
