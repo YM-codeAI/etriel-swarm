@@ -49,7 +49,7 @@ QUICKSTART.ja.md の3段階で進めてほしい。段階0（Muse単独）で終
 ```bash
 git clone <your-fork-url>
 cd etriel-swarm
-python -m pytest test_signing.py test_swarm.py -q   # 106件
+python -m pytest test_signing.py test_swarm.py -q   # 108件
 ```
 
 `ssh-keygen` が無い環境では署名系の一部がエラーになります。

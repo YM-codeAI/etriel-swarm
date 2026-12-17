@@ -3,6 +3,7 @@
 import hashlib
 import json
 import secrets
+import shutil
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1773,3 +1774,109 @@ def test_axis_order_layer4_adjust_binding_and_audit(pinned, tmp_path, capsys):
     legacy_audit = swarm.monthly_audit_path(legacy_path)
     assert [a["signature"] for a in legacy_audit["axis_records"]] == ["valid"]
     assert legacy_audit["current_axis"]["axis_hash"] == legacy_hash
+
+
+# 署名あり経路で確認フェーズの答え（hold／temporary／partial／new_axis）が
+# 通り、答え用の承認を W 更新へ二重使用できないこと（v6.18 再レビュー
+# 高1・中2）。テスト用の一時鍵だけを使う
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None,
+                    reason="ssh-keygen is required for signed-path tests")
+def test_signed_deviation_resolutions_and_approval_reuse(pinned, tmp_path, capsys):
+    key_path, public_key = pinned
+    path = tmp_path / "entries.jsonl"
+    # enforcement を記録して署名強制を有効化する
+    signed_at = now_iso()
+    nonce = secrets.token_hex(16)
+    fingerprint = signing.fingerprint_of(public_key)
+    swarm.append_signing_enforcement(
+        path, fingerprint=fingerprint, signed_at=signed_at, nonce=nonce,
+        signature=signing.sign_payload(
+            key_path,
+            signing.canonical_payload(
+                signing.enforcement_payload(fingerprint, signed_at, nonce)),
+            "enforcement",
+        ),
+    )
+
+    # 確認印つきのずれ申告を n 件作る
+    def add_deviations(n):
+        for _ in range(n):
+            report = swarm.append_deviation_report(
+                path, "ずれ", "本文", axis_item="item-a", direction="away",
+                size="large", origin="coordinator", lineage="muse")
+            swarm.append_deviation_review(
+                path, "確認", "本文", report_id=report["id"],
+                verdict="confirmed", reviewer="reviewer",
+                reviewer_lineage="anthropic")
+
+    # 答え用の提案（direction に軸項目と答えを結ぶ）と署名承認を作る
+    def signed_deviation_decision(answer, amount=0.0):
+        proposal = swarm.append_w_proposal(
+            path, "確認フェーズの答え", "本文",
+            direction=f"deviation:item-a:{answer}", eta=0.10)
+        decision = append_human_decision(
+            path, proposal,
+            decision="deferred" if answer == "hold" else "adopted",
+            **signed_approval_fields(
+                key_path, proposal,
+                decision="deferred" if answer == "hold" else "adopted"),
+            deviation_axis_item="item-a", deviation_answer=answer,
+            deviation_amount=amount)
+        return proposal, decision
+
+    add_deviations(6)
+    # hold（deferred の署名承認）が通る
+    proposal, decision = signed_deviation_decision("hold")
+    swarm.append_deviation_resolution(
+        path, "保留", "本文", axis_item="item-a", answer="hold",
+        decided_by="human", decision_id=decision["id"])
+    # hold 用の承認で W は動かせない
+    with pytest.raises(ValueError):
+        swarm.append_w_update(path, proposal["id"], "", "")
+    # temporary が通り、その承認でも W は動かせない（高1の二重使用）
+    proposal, decision = signed_deviation_decision("temporary")
+    swarm.append_deviation_resolution(
+        path, "一時的", "本文", axis_item="item-a", answer="temporary",
+        decided_by="human", decision_id=decision["id"])
+    with pytest.raises(ValueError):
+        swarm.append_w_update(path, proposal["id"], "", "")
+    assert swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]["total"] == 0.0
+    # partial は w_update と対で同じ承認を使い、差し引きが反映される
+    add_deviations(6)
+    proposal, decision = signed_deviation_decision("partial", amount=0.10)
+    update = swarm.append_w_update(path, proposal["id"], "", "")
+    assert update["direction"] == "deviation:item-a:partial"
+    swarm.append_deviation_resolution(
+        path, "一部", "本文", axis_item="item-a", answer="partial",
+        amount=0.10, decided_by="human", decision_id=decision["id"],
+        w_update_id=update["id"],
+        w_update_hash=signing.w_update_hash_of(update))
+    item = swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]
+    assert item["total"] == pytest.approx(0.50)
+    # partial の承認でもう一度 W 更新はできない
+    with pytest.raises(ValueError):
+        swarm.append_w_update(path, proposal["id"], "", "")
+    # new_axis は axis_record と結んで通り、その承認で W は動かせない
+    axis = {"items": [{"n": 1, "title": "確かめたことだけを確定とする",
+                       "kind": "value", "text": "検証できること"}],
+            "free_text": "検証できることと、人間が境界を決めることを軸にする",
+            "unclassified": "当てはまらないぶれは未分類で受ける"}
+    axis_file = tmp_path / "axis.json"
+    axis_file.write_text(json.dumps(axis, ensure_ascii=False), encoding="utf-8")
+    rc = signing.main([
+        "sign-axis", "--key", key_path, "--axis-file", str(axis_file),
+        "--ledger", str(path), "--action", "establish", "--yes",
+    ])
+    assert rc == 0
+    axis_entry = swarm.record_axis(path, json.loads(capsys.readouterr().out))
+    proposal, decision = signed_deviation_decision("new_axis")
+    swarm.append_deviation_resolution(
+        path, "新機軸", "本文", axis_item="item-a", answer="new_axis",
+        decided_by="human", decision_id=decision["id"],
+        axis_record_id=axis_entry["id"], axis_hash=axis_entry["axis_hash"])
+    with pytest.raises(ValueError):
+        swarm.append_w_update(path, proposal["id"], "", "")
+    assert swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]["total"] == 0.0

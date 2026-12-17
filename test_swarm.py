@@ -1634,3 +1634,56 @@ def test_deviation_report_ref_binding(tmp_path):
     assert report["ref"] == target["id"]
     assert report["ref_hash"] == hashlib.sha256(
         signing.canonical_payload(target)).hexdigest()
+
+
+# 人間の承認は種類をまたいで二重に使えない（v6.18 再レビュー高1、署名なし経路）：
+# temporary の答えに使った承認で W を動かせず、W 更新に使った承認で
+# 確認フェーズの答えも記録できない。temporary_confirmed の decided_by は
+# "auto" に固定される（小4）
+def test_deviation_approval_not_reusable_across_kinds(tmp_path):
+    import ledger
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(6):
+        _confirmed_deviation(path)
+    # temporary 用の提案と承認で答えを記録する
+    proposal = swarm.append_w_proposal(
+        path, "一時的", "本文", direction="deviation:item-a:temporary",
+        eta=0.10)
+    decision = _human_deviation_decision(
+        path, "item-a", "temporary", ref=proposal["id"])
+    swarm.append_deviation_resolution(
+        path, "一時的", "本文", axis_item="item-a", answer="temporary",
+        decided_by="human", decision_id=decision["id"])
+    # 同じ承認で W 更新はできない（partial 以外の deviation 用承認）
+    with pytest.raises(ValueError):
+        swarm.append_w_update(path, proposal["id"], "一時的", "本文")
+    # 通常の W 更新に使った承認は、確認フェーズの答えには使えない
+    for _ in range(6):
+        _confirmed_deviation(path)
+    proposal2 = swarm.append_w_proposal(
+        path, "微調整", "本文", direction="north", eta=0.05)
+    decision2 = ledger.append_decision(
+        path, proposal2["id"], "承認", "本文", decision="adopted",
+        votes=[], counterevidence=False, decided_by="human",
+        approval_channel="waiting-ui",
+        deviation_axis_item="item-a", deviation_answer="temporary",
+        deviation_amount=0.0)
+    swarm.append_w_update(path, proposal2["id"], "微調整", "本文")
+    with pytest.raises(ValueError):
+        swarm.append_deviation_resolution(
+            path, "一時的", "本文", axis_item="item-a", answer="temporary",
+            decided_by="human", decision_id=decision2["id"])
+    # temporary_confirmed の decided_by は入力によらず "auto" に固定される
+    swarm.append_emotion(path, "感情入力", "", value=82)
+    decision3 = _human_deviation_decision(path, "item-a", "temporary")
+    swarm.append_deviation_resolution(
+        path, "一時的", "本文", axis_item="item-a", answer="temporary",
+        pending_until_calm=True, decided_by="human",
+        decision_id=decision3["id"])
+    swarm.append_emotion(path, "感情入力", "", value=70, channel="waiting-ui")
+    confirmed = swarm.append_deviation_resolution(
+        path, "確定", "本文", axis_item="item-a",
+        answer="temporary_confirmed", amount=0.60, decided_by="human")
+    assert confirmed["decided_by"] == "auto"

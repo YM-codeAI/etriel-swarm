@@ -713,6 +713,14 @@ def _append_w_update_locked(path, ref: str, title: str, body: str, /, **extra) -
     )
     if proposal is None:
         raise ValueError(f"w_proposal not found: {ref}")
+    # 確認フェーズの答え用に作られた提案（direction が deviation: で始まる）
+    # のうち、軸の微調整である partial 以外（temporary／new_axis／hold 等）
+    # への承認では W を動かせない。「軸据え置き」と答えた承認を流用して
+    # eta 分だけ軸を動かす二重使用を塞ぐ（v6.18 再レビュー高1）
+    proposal_direction = str(proposal.get("direction", ""))
+    if proposal_direction.startswith("deviation:") and not proposal_direction.endswith(":partial"):
+        raise ValueError(
+            "a deviation approval other than partial cannot be used for a W update")
     # eta は提案から複写するが、旧形式・直接追記の提案でも上限を超えないよう再確認する
     proposal_eta = proposal.get("eta")
     if (
@@ -821,6 +829,18 @@ def _append_w_update_locked(path, ref: str, title: str, body: str, /, **extra) -
     )
     if used:
         raise ValueError("this human approval has already been used for a W update")
+    # 種類をまたいだ1回使用：同じ承認が既に確認フェーズの答え
+    # （deviation_resolution）に使われていたら、W 更新には使えない。
+    # partial は w_update → deviation_resolution の順で同じ承認を対として
+    # 使う形なので、答えの記録が先にある時点で承認は消費済みとする
+    # （v6.18 再レビュー高1）
+    if any(
+        e.get("kind") == "deviation_resolution"
+        and e.get("decision_id") == approval.get("id")
+        for e in entries
+    ):
+        raise ValueError(
+            "this human approval has already been used for a deviation resolution")
 
     # 更新の中身は承認された提案から複写する（呼び出し側の title/body では
     # 承認と違う変更を書けないようにする。引数は互換のため残すが中身には使わない）。
@@ -1880,6 +1900,16 @@ def _validate_deviation_decision(entries: list, path, *, axis_item: str,
     if any(e.get("kind") == "deviation_resolution"
            and e.get("decision_id") == decision_id for e in entries):
         raise ValueError("this human decision has already been used")
+    # 種類をまたいだ1回使用：同じ承認が既に W 更新に使われていたら、
+    # 確認フェーズの答えには使えない。例外は partial で、w_update と
+    # 答えの記録が同じ承認を対として使う形（結び付けは呼び出し側で
+    # decision_id＝w_update の approval_id として検査する。
+    # v6.18 再レビュー高1）
+    if answer != "partial" and any(
+            e.get("kind") == "w_update"
+            and e.get("approval_id") == decision_id for e in entries):
+        raise ValueError(
+            "this human decision has already been used for a W update")
     keyring = _keyring_for(path)
     _check_signing_enforcement(entries, keyring)
     # 同じ軸項目への人間の決定のうち最新のものだけを有効とする
@@ -1967,9 +1997,14 @@ def append_deviation_resolution(path, title: str, body: str, /, *,
                                 axis_record_id: str = "",
                                 axis_hash: str = "",
                                 **extra) -> dict:
-    # 対象の軸項目と答えた主体
+    # 対象の軸項目と答えた主体。temporary_confirmed は警告域で既に得た
+    # 答えの自動確定（M14）なので、decided_by は "auto" に固定し、
+    # 人間の新たな決定と監査で区別できるようにする（v6.18 再レビュー小4）
     axis_item = _require_nonempty_str(axis_item, "axis_item")
-    decided_by = _require_nonempty_str(decided_by, "decided_by")
+    if answer == "temporary_confirmed":
+        decided_by = "auto"
+    else:
+        decided_by = _require_nonempty_str(decided_by, "decided_by")
     if answer not in DEVIATION_ANSWERS:
         raise ValueError(f"answer must be one of {sorted(DEVIATION_ANSWERS)}")
     if not isinstance(amount, (int, float)) or isinstance(amount, bool) or amount < 0:

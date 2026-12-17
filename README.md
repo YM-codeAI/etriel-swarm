@@ -115,7 +115,7 @@ Drift that fits no item is received by an unclassified bucket; when the unclassi
 
 ## How it was checked
 
-- Tests: this repository collects 106 tests, in `test_signing.py` and `test_swarm.py` (90 checked 2026-12-14 by a reviewer from a different lineage; 16 deviation/commander tests added in v6.18 and run 2026-12-17 with a minimal runner, not formal pytest; there is no `test_ledger.py`). Results depend on the environment: without `ssh-keygen`, part of the signing tests error out. A count of 113 from the operational original is not this repository's count and is not used here
+- Tests: this repository collects 108 tests, in `test_signing.py` and `test_swarm.py` (90 checked 2026-12-14 by a reviewer from a different lineage; 18 deviation/commander tests added in v6.18 and run 2026-12-17 with a minimal runner, not formal pytest; there is no `test_ledger.py`). Results depend on the environment: without `ssh-keygen`, part of the signing tests error out. A count of 113 from the operational original is not this repository's count and is not used here
 - Review: the design document has been reviewed version by version by a reviewer from a different lineage (Claude), with findings reflected into the next version each time. The v6 series was reviewed against the actual files (line counts and SHA256) until no blocking findings remained
 - Operation: a first vote, a night-mode run, and a morning exception report have been carried out. The votes, however, were gathered by human prompting; voting without a human is not yet demonstrated
 - Audit: the monthly audit reports the overlap rate of dependency ancestors, the number awaiting confirmation marks, the validity of axis records (valid / invalid / unverifiable), and the currently valid axis
@@ -127,7 +127,7 @@ Drift that fits no item is received by an unclassified bucket; when the unclassi
 - `signing.py`: signing commands (approval, release, rotation, axis)
 - `swarm.py`: gates, axis records, audit
 - `ledger.py`: the ledger (append-only; records of dependency ancestors and expansion room)
-- `test_signing.py`, `test_swarm.py`: tests (106 in total; `conftest.py` is shared test configuration)
+- `test_signing.py`, `test_swarm.py`: tests (108 in total; `conftest.py` is shared test configuration)
 - Axis file (full text): the established 13-item axis. Not published; the README carries the headings only (decided by the user on 2026-12-14)
 - `etriel-knowledge-seed-20261213.json`: initial knowledge items
 - `audit.md`, `night_mode.md`, `net_checklist.md`: operating notes for the audit, night mode, and bottom net
