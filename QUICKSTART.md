@@ -53,7 +53,7 @@ Fork first, so that replacing the pinned key is recorded in your own history (th
 ```bash
 git clone <your-fork-url>
 cd etriel-swarm
-python -m pytest test_signing.py test_swarm.py -q   # 90 tests
+python -m pytest test_signing.py test_swarm.py -q   # 98 tests
 ```
 
 In environments without `ssh-keygen`, some signing tests error out.
@@ -192,6 +192,20 @@ audit = swarm.monthly_audit_path(p)                 # axis records, key chain, a
 alerts = swarm.signing_alerts(ledger.list_entries(p))  # key-root changes, invalid rotations
 ```
 
+Deviation and commander notes go into the same ledger. Deviation accumulates per axis item in both directions — away (adopting away from the axis) and under (not doing what could be done) — and items reaching 0.5 become confirmation-phase targets. The commander is given only the goal and the axis prohibitions, never the details. Its authority is record-only; adoption is decided by the gate plus the human.
+
+```python
+swarm.append_deviation_report(
+    p, "deviation title", "reason", axis_item="unclassified", direction="under",
+    size="medium", origin="coordinator", lineage="muse",
+)
+swarm.append_commander_note(
+    p, "encouragement title", "You can do it", goal="goal text",
+    origin="commander", lineage="anthropic",
+)
+print(swarm.deviation_accumulation(ledger.list_entries(p))["needs_confirmation_items"])
+```
+
 ## Step 7: Add one different lineage (Stage 1, the main line)
 
 This is the core of ETRIEL. With Muse alone, gate decisions always route to the human and `cross-checked` is unreachable. Adding one different lineage, for two in total, starts the decisions running.
@@ -221,7 +235,7 @@ The following are not in this repository. The approval UI, periodic checks, and 
 - The inter-agent communication channel (Slack etc.) and starting/collecting each lineage session
 - The periodic signing-key warning check (running `signing_alerts` on a schedule and notifying)
 - The night-mode runtime
-- Deviation accumulation (the eta/threshold constants are fixed; the computation itself is unimplemented)
+- Automatic confirmation-phase triggering and approval-UI display (deviation accumulation and the trigger decision are implemented; display and notification are wired up on the operation side)
 - Statistical-gate p-values (phase 2)
 
 ## Common sticking points
