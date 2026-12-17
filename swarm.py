@@ -2388,6 +2388,8 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
     # 基準に再計算する（直接追記された w_update を監査で拾うため）。
     # 条件：承認は同じ ref への人間の最新採否で adopted、w_update より前にあり、
     # approval_id がその承認を指し、承認から更新まで期限内、同じ承認の使い回しでない。
+    # partial 以外の deviation 用承認では W を動かせず、確認フェーズの
+    # 答えに使った承認も再使用できない（append_w_update と同じ2条件）。
     # 署名設定後は署名が valid でない承認（未署名・期限切れ・重複を含む）は
     # approved に数えない。enforcement 記録後の更新は、ダウングレード状態
     # （未設定）や fingerprint 不一致でも approved に数えない
@@ -2494,6 +2496,29 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
             and eta == eta and 0 < eta <= ETA_MAX
         )
         direction_ok = ref in proposals and e.get("direction") == proposals[ref].get("direction")
+        # 確認フェーズの答え用提案（direction が deviation: で始まる）のうち
+        # partial 以外への承認では W を動かせない。append_w_update と同じ
+        # 条件を監査でも見る（直接追記された w_update を approved に
+        # 数えないため。v6.18 再々レビュー中1）
+        proposal_direction = (
+            str(proposals[ref].get("direction", "")) if ref in proposals else "")
+        deviation_direction_ok = not (
+            proposal_direction.startswith("deviation:")
+            and not proposal_direction.endswith(":partial"))
+        # 同じ承認が先に確認フェーズの答え（deviation_resolution）に
+        # 使われていたら、その承認での W 更新は承認として数えない
+        # （種類をまたいだ1回使用。partial は w_update → 答えの順で
+        # 対として使う形だけを認めるため、答えが先にある場合は
+        # partial でも数えない。append 側と同じ条件）
+        resolution_decision_ids = {
+            r.get("decision_id") for r in entries[:index]
+            if r.get("kind") == "deviation_resolution"
+        }
+        approval_id_used_for_resolution = bool(
+            (e.get("approval_id") is not None
+             and e.get("approval_id") in resolution_decision_ids)
+            or (approval is not None
+                and approval.get("id") in resolution_decision_ids))
         # 直前の署名済みチェックポイントの signed_at より前の時刻を名乗る
         # w_update は不正（ts はエージェントが書けるため、署名時刻を
         # 時刻の目印にする。チェックポイントが無ければ判定しない）
@@ -2521,6 +2546,10 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
         # 消費しない（正しい approval_id だけの妨害で正規更新を塞がない）
         if not legacy and not (proposal_hash_ok and eta_ok and direction_ok):
             approved = False
+        # partial 以外の deviation 用承認での W 更新と、答えの記録に
+        # 使った承認の再使用は、直接追記でも approved に数えない
+        if not deviation_direction_ok or approval_id_used_for_resolution:
+            approved = False
         if before_checkpoint:
             approved = False
         # 署名設定後（またはラッチ後）は、署名が valid でない承認を数えない
@@ -2539,6 +2568,8 @@ def monthly_audit(entries: list, chain: dict = None, keyring: dict = None) -> di
             "proposal_hash_legacy": proposal_hash_legacy,
             "eta_ok": eta_ok,
             "direction_ok": direction_ok,
+            "deviation_direction_ok": deviation_direction_ok,
+            "approval_used_for_resolution": approval_id_used_for_resolution,
             "before_checkpoint": before_checkpoint,
             "approval_signature": signature_status,
         })

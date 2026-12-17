@@ -53,7 +53,7 @@ Fork first, so that replacing the pinned key is recorded in your own history (th
 ```bash
 git clone <your-fork-url>
 cd etriel-swarm
-python -m pytest test_signing.py test_swarm.py -q   # 108 tests
+python -m pytest test_signing.py test_swarm.py -q   # 109 tests
 ```
 
 In environments without `ssh-keygen`, some signing tests error out.

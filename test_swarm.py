@@ -1687,3 +1687,57 @@ def test_deviation_approval_not_reusable_across_kinds(tmp_path):
         path, "確定", "本文", axis_item="item-a",
         answer="temporary_confirmed", amount=0.60, decided_by="human")
     assert confirmed["decided_by"] == "auto"
+
+
+# 月次監査でも append_w_update と同じ2条件を見る（v6.18 再々レビュー中1）：
+# ①partial 以外の deviation 用承認で直接追記された w_update は approved にならない
+# ②確認フェーズの答えに使った承認と同じ承認の w_update も approved にならない
+def test_monthly_audit_deviation_approval_conditions(tmp_path):
+    import ledger
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    # ① temporary 用の提案・承認で、直接追記の w_update を作る
+    proposal = swarm.append_w_proposal(
+        path, "一時的", "本文", direction="deviation:item-a:temporary",
+        eta=0.10)
+    decision = _human_deviation_decision(
+        path, "item-a", "temporary", ref=proposal["id"])
+    bad1 = ledger._append_entry_unchecked(
+        path, "w_update", "直接追記", "", ref=proposal["id"],
+        approval_id=decision["id"],
+        proposal_hash=swarm._proposal_hash(proposal),
+        direction="deviation:item-a:temporary", eta=0.10)
+    # ② 通常提案の承認を先に答えの記録へ使い、同じ承認で w_update を直接追記する
+    proposal2 = swarm.append_w_proposal(
+        path, "微調整", "本文", direction="north", eta=0.05)
+    decision2 = ledger.append_decision(
+        path, proposal2["id"], "承認", "本文", decision="adopted",
+        votes=[], counterevidence=False, decided_by="human",
+        approval_channel="waiting-ui")
+    ledger._append_entry_unchecked(
+        path, "deviation_resolution", "答え", "", axis_item="item-a",
+        answer="temporary", decided_by="human", decision_id=decision2["id"])
+    bad2 = ledger._append_entry_unchecked(
+        path, "w_update", "直接追記2", "", ref=proposal2["id"],
+        approval_id=decision2["id"],
+        proposal_hash=swarm._proposal_hash(proposal2),
+        direction="north", eta=0.05)
+    # 対照：通常の承認での正規 w_update は approved になる
+    proposal3 = swarm.append_w_proposal(
+        path, "通常", "本文", direction="south", eta=0.05)
+    ledger.append_decision(
+        path, proposal3["id"], "承認", "本文", decision="adopted",
+        votes=[], counterevidence=False, decided_by="human",
+        approval_channel="waiting-ui")
+    good = swarm.append_w_update(path, proposal3["id"], "通常", "本文")
+
+    audit = swarm.monthly_audit(ledger.list_entries(path))
+    by_id = {w["id"]: w for w in audit["w_updates"]}
+    assert by_id[bad1["id"]]["approved"] is False
+    assert by_id[bad1["id"]]["deviation_direction_ok"] is False
+    assert by_id[bad2["id"]]["approved"] is False
+    assert by_id[bad2["id"]]["approval_used_for_resolution"] is True
+    assert by_id[good["id"]]["approved"] is True
+    assert by_id[good["id"]]["deviation_direction_ok"] is True
+    assert by_id[good["id"]]["approval_used_for_resolution"] is False
