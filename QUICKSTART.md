@@ -53,7 +53,7 @@ Fork first, so that replacing the pinned key is recorded in your own history (th
 ```bash
 git clone <your-fork-url>
 cd etriel-swarm
-python -m pytest test_signing.py test_swarm.py -q   # 98 tests
+python -m pytest test_signing.py test_swarm.py -q   # 106 tests
 ```
 
 In environments without `ssh-keygen`, some signing tests error out.
@@ -192,7 +192,7 @@ audit = swarm.monthly_audit_path(p)                 # axis records, key chain, a
 alerts = swarm.signing_alerts(ledger.list_entries(p))  # key-root changes, invalid rotations
 ```
 
-Deviation and commander notes go into the same ledger. Deviation accumulates per axis item in both directions — away (adopting away from the axis) and under (not doing what could be done) — and items reaching 0.5 become confirmation-phase targets. The commander is given only the goal and the axis prohibitions, never the details. Its authority is record-only; adoption is decided by the gate plus the human.
+Deviation and commander notes go into the same ledger. Deviation accumulates per axis item in both directions — away (adopting away from the axis) and under (not doing what could be done) — and items reaching 0.5 become confirmation-phase targets. The commander is given only the goal and the axis prohibitions, never the details. Its authority is record-only; adoption is decided by the gate plus the human. A confirmation-phase answer (`append_deviation_resolution`) requires a recorded human decision (`decision_id`) through a human approval channel, and after a hold or partial adoption the same confirmation does not re-trigger until additional deviation of 0.25 accumulates.
 
 ```python
 swarm.append_deviation_report(

@@ -39,6 +39,12 @@ ETA_MAX = DEVIATION_SIZE_VALUES["large"]
 AXIS_DEVIATION_LIMIT = 1.0
 # 確認フェーズ発動の閾値（上限1.0の50%）
 AXIS_DEVIATION_THRESHOLD = 0.5
+# 保留・一部取り入れの後の再発動に必要な追加のずれ（M12）。発動閾値の
+# 半分を「一定量」とする：閾値そのものだと残りが上限近くまで溜まってから
+# でないと再確認できず、小さすぎると保留のたびに確認が乱発するため。
+# 累積が上限 AXIS_DEVIATION_LIMIT に達した場合は基準によらず発動する
+# （上限は分母であると同時に、再発動を先送りできる限界でもある）
+DEVIATION_RETRIGGER_DELTA = AXIS_DEVIATION_THRESHOLD / 2
 # ずれ申告の記録と累積計算は v6.18 で実装した（append_deviation_report／
 # deviation_accumulation。away＝軸から離れる、under＝やれるのにやらなかった側）
 
@@ -1742,13 +1748,28 @@ def _require_nonempty_str(value, name: str) -> str:
     return value.strip()
 
 
+# 参照先の記録を id で引き、ハッシュと一緒に結ぶ（ずれ申告・命令者記録の
+# ref 用。自由な文字列のままにせず、台帳に実在する記録だけを指せる。
+# ref が空なら結び付けなしとして ("", "") を返す）
+def _resolve_ref(entries: list, ref: str):
+    if not ref:
+        return "", ""
+    target = next((e for e in entries if e.get("id") == ref), None)
+    if target is None:
+        raise ValueError(f"ref not found in ledger: {ref}")
+    return ref, hashlib.sha256(signing.canonical_payload(target)).hexdigest()
+
+
 # ずれ申告を1件追記する（kind は deviation_report、v6.18）
 # 数値は直接書かせず大きさ（小・中・大）だけを申告させる。確認印が無い
-# 申告は累積では暫定「大」として数える（見逃す危険側を避けるため）
+# 申告は累積では暫定「大」として数える（見逃す危険側を避けるため）。
+# 確認印は別系統の deviation_review だけが付けられる。申告時に
+# confirmed_by を自己申告する経路は無い（過小申告で閾値を避ける形を
+# 閉じるため。v6.18 レビュー高2。旧記録に残る confirmed_by の読み方は
+# deviation_accumulation 側で従来どおり扱う）
 def append_deviation_report(path, title: str, body: str, /, *, axis_item: str,
                             direction: str, size: str, origin: str,
-                            lineage: str, ref: str = "",
-                            confirmed_by: str = "", **extra) -> dict:
+                            lineage: str, ref: str = "", **extra) -> dict:
     # 軸項目の正規化識別子（未分類は "unclassified" を使う）
     axis_item = _require_nonempty_str(axis_item, "axis_item")
     # 申告者の出自とモデル系統
@@ -1760,19 +1781,23 @@ def append_deviation_report(path, title: str, body: str, /, *, axis_item: str,
         raise ValueError(f"size must be one of {sorted(DEVIATION_SIZE_VALUES)}")
     ledger.reject_extra_collisions(extra, {
         "axis_item", "direction", "size", "origin", "lineage", "ref",
-        "confirmed_by",
+        "ref_hash", "confirmed_by",
     })
-    return ledger._append_entry_unchecked(
-        path, "deviation_report", title, body,
-        axis_item=axis_item, direction=direction, size=size,
-        origin=origin, lineage=lineage, ref=ref,
-        confirmed_by=confirmed_by, **extra,
-    )
+    with ledger.locked(path):
+        # 参照先（採択記録等）があれば実在する記録に id＋ハッシュで結ぶ
+        ref_id, ref_hash = _resolve_ref(ledger.list_entries(path), ref)
+        return ledger._append_entry_unchecked(
+            path, "deviation_report", title, body,
+            axis_item=axis_item, direction=direction, size=size,
+            origin=origin, lineage=lineage, ref=ref_id, ref_hash=ref_hash,
+            **extra,
+        )
 
 
 # ずれ申告への確認印（確認／却下）を1件追記する（kind は deviation_review）
-# 申告者と別系統のレビュアーだけが確認印を付けられる。却下された申告は
-# 累積から暫定分を取り除く（0未満にはしない）
+# 申告者と別系統のレビュアーだけが確認印を付けられる。1申告1判定とし、
+# 後から判定を覆す記録は受け付けない（過去の resolution の前提を
+# 遡って変えないため。累積計算も台帳上の位置順に評価する）
 def append_deviation_review(path, title: str, body: str, /, *, report_id: str,
                             verdict: str, reviewer: str,
                             reviewer_lineage: str, **extra) -> dict:
@@ -1786,8 +1811,8 @@ def append_deviation_review(path, title: str, body: str, /, *, report_id: str,
         "report_id", "verdict", "reviewer", "reviewer_lineage",
     })
     with ledger.locked(path):
-        # 対象の申告記録（存在と系統の違いを確かめる）
         entries = ledger.list_entries(path)
+        # 対象の申告記録（存在と系統の違いを確かめる）
         report = next(
             (e for e in entries
              if e.get("id") == report_id and e.get("kind") == "deviation_report"),
@@ -1797,6 +1822,9 @@ def append_deviation_review(path, title: str, body: str, /, *, report_id: str,
             raise ValueError(f"deviation_report not found: {report_id}")
         if str(report.get("lineage", "")).casefold() == reviewer_lineage.casefold():
             raise ValueError("reviewer lineage must differ from reporter lineage")
+        if any(e.get("kind") == "deviation_review"
+               and e.get("report_id") == report_id for e in entries):
+            raise ValueError("this deviation_report already has a review verdict")
         return ledger._append_entry_unchecked(
             path, "deviation_review", title, body,
             report_id=report_id, verdict=verdict, reviewer=reviewer,
@@ -1804,17 +1832,141 @@ def append_deviation_review(path, title: str, body: str, /, *, report_id: str,
         )
 
 
+# 確認フェーズの答えに対応する人間の決定記録を検証する（v6.18 レビュー高1）
+# 答えはエージェントの自由な文字列では書けず、人間承認チャネルを通った
+# decision 記録（decided_by が human・approval_channel が人間承認経路）を
+# decision_id で指すことが必須。decision には deviation_axis_item／
+# deviation_answer／deviation_amount を残し、答えと量を結ぶ。
+# 署名が設定済みの台帳では、decision が指す w_proposal への署名承認として
+# 検証を通ったものだけを数える（提案の direction に軸項目と答えを結び、
+# 署名対象の proposal_hash で差し替えを防ぐ）。決定は1回だけ使える
+def _validate_deviation_decision(entries: list, path, *, axis_item: str,
+                                 answer: str, amount: float,
+                                 decision_id: str) -> dict:
+    if not decision_id:
+        raise ValueError(
+            "deviation resolution requires a recorded human decision "
+            "(decision_id)")
+    # 対象の決定記録
+    decision = next(
+        (e for e in entries
+         if e.get("id") == decision_id and e.get("kind") == "decision"),
+        None,
+    )
+    if decision is None:
+        raise ValueError(f"human decision not found: {decision_id}")
+    if not str(decision.get("decided_by", "")).startswith("human"):
+        raise ValueError("deviation resolution requires a human decision")
+    if decision.get("approval_channel") not in ledger.HUMAN_APPROVAL_CHANNELS:
+        raise ValueError(
+            "deviation resolution requires a human approval channel decision")
+    # 答えと採否の対応（保留は deferred、それ以外は adopted）
+    expected = "deferred" if answer == "hold" else "adopted"
+    if decision.get("decision") != expected:
+        raise ValueError(
+            f"human decision must be {expected!r} for answer {answer!r}")
+    # 決定がこの軸項目・答え・量へのものか
+    if decision.get("deviation_axis_item") != axis_item:
+        raise ValueError("human decision is for a different axis_item")
+    if decision.get("deviation_answer") != answer:
+        raise ValueError("human decision is for a different answer")
+    decided_amount = decision.get("deviation_amount")
+    if answer == "partial":
+        if (not isinstance(decided_amount, (int, float))
+                or isinstance(decided_amount, bool)
+                or abs(float(decided_amount) - amount) > 1e-9):
+            raise ValueError("human decision amount does not match partial amount")
+    # 同じ決定で既に答えを記録済みなら二重に使えない
+    if any(e.get("kind") == "deviation_resolution"
+           and e.get("decision_id") == decision_id for e in entries):
+        raise ValueError("this human decision has already been used")
+    keyring = _keyring_for(path)
+    _check_signing_enforcement(entries, keyring)
+    # 同じ軸項目への人間の決定のうち最新のものだけを有効とする
+    # （古い答えを後から持ち出して意図を反転する経路を閉じる）
+    human_decisions = [
+        (i, e) for i, e in enumerate(entries)
+        if e.get("kind") == "decision"
+        and e.get("deviation_axis_item") == axis_item
+        and str(e.get("decided_by", "")).startswith("human")
+        and e.get("approval_channel") in ledger.HUMAN_APPROVAL_CHANNELS
+    ]
+    if keyring["configured"]:
+        if not keyring["consistent"]:
+            raise ValueError(
+                "keyring mismatch: pinned public key differs across code/config/README"
+            )
+        # 署名設定後は、w_proposal への署名承認として検証を通った
+        # 決定だけを人間の意思として数える（append_w_update と同じ形）
+        duplicate_indices = _duplicate_decision_indices(entries, keyring)
+
+        def _signed_valid(index_entry) -> bool:
+            index, entry = index_entry
+            proposal = next(
+                (p for p in entries
+                 if p.get("id") == entry.get("ref")
+                 and p.get("kind") == "w_proposal"),
+                None,
+            )
+            if proposal is None:
+                return False
+            # 提案の direction に軸項目と答えを結ぶ（署名対象に含めるため）
+            if proposal.get("direction") != f"deviation:{axis_item}:{entry.get('deviation_answer')}":
+                return False
+            return _approval_signature_status(
+                entry, proposal, keyring, check_expiry=False,
+                duplicate=index in duplicate_indices,
+                entries=entries, at_index=index,
+            ) == "valid"
+
+        human_decisions = [d for d in human_decisions if _signed_valid(d)]
+    _, latest = _latest_human_decision(human_decisions, keyring)
+    if latest is None or latest.get("id") != decision_id:
+        raise ValueError("human decision is not the latest for this axis_item")
+    # 決定の鮮度（署名設定後は signed_at、未設定は ts を基準にする）
+    try:
+        decision_ts = datetime.fromisoformat(str(
+            decision.get("signed_at", "") if keyring["configured"]
+            else decision.get("ts", "")
+        ))
+    except ValueError:
+        raise ValueError("human decision has no readable timestamp")
+    if decision_ts.tzinfo is None:
+        decision_ts = decision_ts.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    if (decision_ts > now + SIGNED_AT_FUTURE_TOLERANCE
+            or now - decision_ts > timedelta(days=APPROVAL_MAX_AGE_DAYS)):
+        raise ValueError(
+            f"human decision is expired (valid {APPROVAL_MAX_AGE_DAYS} days); "
+            "re-confirmation required")
+    if keyring["configured"]:
+        expires_dt = _parse_time_or_none(decision.get("expires_at"))
+        if expires_dt is None or now > expires_dt:
+            raise ValueError(
+                "human decision signature is expired (expires_at); "
+                "re-confirmation required")
+    return decision
+
+
 # 確認フェーズの答えを1件追記する（kind は deviation_resolution、v6.18）
 # 答えと累積の処理は対応表どおり。amount は partial の「取り入れる分」、
 # temporary の確定待ち量など、累積から差し引く／確定待ちにする量。
-# 警告域で「一時的」と答えた場合は pending_until_calm=True で記録し、
-# 累積には残すが再発動判定からは外す（M13／M14）。平常域に戻ったら
-# answer="temporary_confirmed" で確定する
+# 答えは人間の決定記録（decision_id）で検証し、層4の状態でも制限する：
+# 抑制域では確認自体を出さず、警告域で選べるのは保留と、確定待ちの
+# 「一時的」だけ（M13）。partial は軸の微調整 w_update と、new_axis は
+# axis_record と id・ハッシュで結び、量の一致を検査する（M12）。
+# hold／partial では再発動の基準累積（baseline_total）を記録する
 def append_deviation_resolution(path, title: str, body: str, /, *,
                                 axis_item: str, answer: str,
                                 amount: float = 0.0,
                                 pending_until_calm: bool = False,
-                                decided_by: str = "", **extra) -> dict:
+                                decided_by: str = "",
+                                decision_id: str = "",
+                                w_update_id: str = "",
+                                w_update_hash: str = "",
+                                axis_record_id: str = "",
+                                axis_hash: str = "",
+                                **extra) -> dict:
     # 対象の軸項目と答えた主体
     axis_item = _require_nonempty_str(axis_item, "axis_item")
     decided_by = _require_nonempty_str(decided_by, "decided_by")
@@ -1826,29 +1978,118 @@ def append_deviation_resolution(path, title: str, body: str, /, *,
         raise ValueError("pending_until_calm is only valid for answer='temporary'")
     ledger.reject_extra_collisions(extra, {
         "axis_item", "answer", "amount", "pending_until_calm", "decided_by",
+        "decision_id", "w_update_id", "w_update_hash", "axis_record_id",
+        "axis_hash", "baseline_total",
     })
     with ledger.locked(path):
-        # 現在の累積（取り入れる分の上限検査に使う）
-        current = deviation_accumulation(ledger.list_entries(path))
-        # 対象項目の現在の内訳（無ければ全て0）
+        entries = ledger.list_entries(path)
+        # 層4の状態検査（M13）：抑制域では確認を出さず、警告域では
+        # 保留と確定待ちの「一時的」だけが選べる
+        state = _current_emotion_state(entries)["state"]
+        if state == "suppressed":
+            raise ValueError(
+                "layer4 suppression is active; deviation confirmation is suspended")
+        if state == "warning" and not (
+                answer == "hold"
+                or (answer == "temporary" and pending_until_calm)):
+            raise ValueError(
+                "layer4 warning: only hold or pending temporary can be chosen "
+                "(M13)")
+        if state == "normal" and answer == "temporary" and pending_until_calm:
+            raise ValueError(
+                "pending_until_calm is only for the layer4 warning state")
+        if answer == "temporary_confirmed" and state != "normal":
+            raise ValueError(
+                "temporary_confirmed requires a normal layer4 state")
+        # 現在の累積（上限検査と基準累積の記録に使う）
+        current = deviation_accumulation(entries)
         item = current["items"].get(axis_item, {})
-        if answer == "partial" and amount > item.get("confirmed", 0.0) + 1e-9:
-            # 取り入れる分は確認印済みの累積まで（暫定分は対象に含めない）
-            raise ValueError("partial amount exceeds confirmed accumulation")
-        if answer == "temporary_confirmed" and amount > item.get("pending_confirmation", 0.0) + 1e-9:
-            raise ValueError("temporary_confirmed amount exceeds pending confirmation")
+        total = item.get("total", 0.0)
+        # 人間の決定検証。temporary_confirmed は警告域で既に答えた分の
+        # 自動確定なので再回答を求めない（M14）が、平常域と確定待ち量の
+        # 検査は上と下で行う
+        if answer != "temporary_confirmed":
+            _validate_deviation_decision(
+                entries, path, axis_item=axis_item, answer=answer,
+                amount=float(amount), decision_id=decision_id)
+        # 答えごとの結び付けと量の検査
+        if answer == "partial":
+            if amount > item.get("confirmed", 0.0) + 1e-9:
+                # 取り入れる分は確認印済みの累積まで（暫定分は対象に含めない）
+                raise ValueError("partial amount exceeds confirmed accumulation")
+            # 軸の微調整 w_update と結び、差し引き量＝微調整幅とする（M12）
+            w_update = next(
+                (e for e in entries
+                 if e.get("kind") == "w_update" and e.get("id") == w_update_id),
+                None,
+            )
+            if w_update is None:
+                raise ValueError(f"partial requires an existing w_update: {w_update_id!r}")
+            if w_update_hash != signing.w_update_hash_of(w_update):
+                raise ValueError("w_update_hash does not match the w_update content")
+            eta = w_update.get("eta")
+            if (not isinstance(eta, (int, float)) or isinstance(eta, bool)
+                    or abs(float(eta) - float(amount)) > 1e-9):
+                raise ValueError("partial amount must equal the w_update eta")
+            if decision_id != w_update.get("approval_id"):
+                raise ValueError(
+                    "partial decision_id must be the w_update approval_id")
+            if any(e.get("kind") == "deviation_resolution"
+                   and e.get("w_update_id") == w_update_id for e in entries):
+                raise ValueError("this w_update has already been used for partial")
+        elif answer == "new_axis":
+            # 新しい軸の確定記録 axis_record と結ぶ
+            axis_record = next(
+                (e for e in entries
+                 if e.get("kind") == "axis_record"
+                 and e.get("id") == axis_record_id),
+                None,
+            )
+            if axis_record is None:
+                raise ValueError(
+                    f"new_axis requires an existing axis_record: {axis_record_id!r}")
+            if axis_hash != axis_record.get("axis_hash"):
+                raise ValueError("axis_hash does not match the axis_record")
+            if signing.axis_hash_of(axis_record.get("axis")) != axis_hash:
+                raise ValueError("axis_hash does not match the axis content")
+            if any(e.get("kind") == "deviation_resolution"
+                   and e.get("axis_record_id") == axis_record_id
+                   for e in entries):
+                raise ValueError("this axis_record has already been used for new_axis")
+        elif answer == "temporary_confirmed":
+            if amount > item.get("pending_confirmation", 0.0) + 1e-9:
+                raise ValueError(
+                    "temporary_confirmed amount exceeds pending confirmation")
+        # 再発動の基準累積（hold／partial／確定後の残りはこの量から
+        # DEVIATION_RETRIGGER_DELTA 以上の追加で再発動する）
+        if answer == "hold":
+            baseline_total = total
+        elif answer == "partial":
+            baseline_total = max(0.0, total - float(amount))
+        elif answer == "temporary" and pending_until_calm:
+            baseline_total = total
+        elif answer == "temporary_confirmed":
+            deduct = amount if amount > 0 else item.get("pending_confirmation", 0.0)
+            baseline_total = max(0.0, total - deduct)
+        else:
+            baseline_total = 0.0
         return ledger._append_entry_unchecked(
             path, "deviation_resolution", title, body,
             axis_item=axis_item, answer=answer, amount=float(amount),
             pending_until_calm=bool(pending_until_calm),
-            decided_by=decided_by, **extra,
+            decided_by=decided_by, decision_id=decision_id,
+            w_update_id=w_update_id, w_update_hash=w_update_hash,
+            axis_record_id=axis_record_id, axis_hash=axis_hash,
+            baseline_total=baseline_total, **extra,
         )
 
 
 # 命令者／応援者の記録を1件追記する（kind は commander_note、v6.18）
 # 命令者は目標と軸の禁止事項だけを渡された立場で応援・命令を出す役。
 # 権限は記録のみで、採否はゲート＋人間が決める。担い手は導入者が選ぶため
-# origin／lineage は記録するが固定しない。詳細を渡した記録は受け付けない
+# origin／lineage は記録するが固定しない。詳細を渡した記録は受け付けない。
+# context_scope は自己申告のラベルであり、実際に詳細を渡していないこと
+# まではこの記録だけでは検出できない（設計書に明記）
 def append_commander_note(path, title: str, body: str, /, *, goal: str,
                           origin: str, lineage: str, ref: str = "",
                           context_scope: str = COMMANDER_CONTEXT_SCOPE,
@@ -1864,33 +2105,39 @@ def append_commander_note(path, title: str, body: str, /, *, goal: str,
             "(goal and axis prohibitions only; details must not be passed)"
         )
     ledger.reject_extra_collisions(extra, {
-        "goal", "origin", "lineage", "ref", "context_scope", "authority",
+        "goal", "origin", "lineage", "ref", "ref_hash", "context_scope",
+        "authority",
     })
-    return ledger._append_entry_unchecked(
-        path, "commander_note", title, body,
-        goal=goal, origin=origin, lineage=lineage, ref=ref,
-        context_scope=context_scope,
-        # 権限の上限を記録自体にも明記する（採否はゲート＋人間）
-        authority="record-only",
-        **extra,
-    )
+    with ledger.locked(path):
+        # 対象の提案等があれば実在する記録に id＋ハッシュで結ぶ
+        ref_id, ref_hash = _resolve_ref(ledger.list_entries(path), ref)
+        return ledger._append_entry_unchecked(
+            path, "commander_note", title, body,
+            goal=goal, origin=origin, lineage=lineage, ref=ref_id,
+            ref_hash=ref_hash, context_scope=context_scope,
+            # 権限の上限を記録自体にも明記する（採否はゲート＋人間）
+            authority="record-only",
+            **extra,
+        )
 
 
 # 軸項目ごとのずれ累積を台帳記録から計算する（v6.18）
+# 台帳上の位置順に評価する：確認印はその記録より後の申告にだけ効き、
+# 過去の resolution の前提を遡って変えない。
 # - 確認印済みの申告は申告サイズ、確認印待ちは暫定「大」で数える
 # - 却下された申告は数えない。along（軸に沿う）は記録のみで相殺しない
-# - away と under は同じ項目の累積に両方入る（向き別の内訳も出す）
-# - 確認フェーズの答えで差し引き・0戻し・確定待ちを反映する。確定待ち分は
-#   累積（total）に残るが再発動判定（trigger_total）からは外す（M14）
+# - away と under は同じ項目の累積に両方入る（向き別の内訳も出す。
+#   差し引きでは向き別内訳も同じ比率で減らし、away+under=total を保つ）
+# - 確認フェーズの答えで差し引き・0戻し・確定待ちを反映する。確定待ち分が
+#   残る項目は確認を出さない（M14）。保留・一部取り入れの後は、基準累積
+#   から DEVIATION_RETRIGGER_DELTA 以上の追加があるまで再発動しない（M12）。
+#   ただし累積が上限 AXIS_DEVIATION_LIMIT に達したら基準によらず発動する
 # - 累積は0未満にしない
 def deviation_accumulation(entries: list) -> dict:
-    # 申告 id ごとの最新の確認印の判定
-    verdicts = {}
-    for e in entries:
-        if isinstance(e, dict) and e.get("kind") == "deviation_review":
-            verdicts[e.get("report_id")] = e.get("verdict")
     # 軸項目ごとの累積の内訳
     items = {}
+    # 申告 id ごとの現在の寄与（位置順評価用）
+    reports = {}
 
     # 項目の内訳を取り出す（無ければ初期値で作る）
     def _item(name):
@@ -1899,113 +2146,154 @@ def deviation_accumulation(entries: list) -> dict:
             "away": 0.0, "under": 0.0, "along_count": 0,
             "reports": 0, "confirmation_pending_count": 0,
             "temporary_count": 0, "hold_count": 0,
+            "baseline_total": None,
         })
+
+    # 差し引きを向き別内訳へ同じ比率で反映する
+    def _deduct_directions(item, deduct: float) -> None:
+        direction_total = item["away"] + item["under"]
+        if deduct <= 0 or direction_total <= 0:
+            return
+        ratio = min(1.0, deduct / direction_total)
+        item["away"] -= item["away"] * ratio
+        item["under"] -= item["under"] * ratio
 
     for e in entries:
         if not isinstance(e, dict):
             continue
-        # 記録の種別
         kind = e.get("kind")
         if kind == "deviation_report":
-            # 対象の軸項目の内訳
             item = _item(str(e.get("axis_item", "unclassified")))
             item["reports"] += 1
-            # 申告の向きと大きさ
             direction = e.get("direction")
             if direction == "along":
                 item["along_count"] += 1
                 continue
             if direction not in ("away", "under"):
                 continue
-            # 確認印の状態（記録内の confirmed_by か後付けの review）
-            verdict = verdicts.get(e.get("id"))
-            if verdict == "rejected":
-                continue
-            if verdict == "confirmed" or e.get("confirmed_by"):
-                # 確認印済みの量（申告サイズの固定換算）
+            if e.get("confirmed_by"):
+                # 旧形式の記録（申告時の confirmed_by）の読み方は変えない
                 value = DEVIATION_SIZE_VALUES.get(e.get("size"), ETA_MAX)
                 item["confirmed"] += value
+                state = "confirmed"
             else:
-                # 確認印待ちの暫定量（申告サイズによらず「大」）
                 value = ETA_MAX
                 item["provisional"] += value
                 item["confirmation_pending_count"] += 1
+                state = "provisional"
             item[direction] += value
+            reports[e.get("id")] = {
+                "item": item, "direction": direction, "value": value,
+                "size": e.get("size"), "state": state,
+            }
+        elif kind == "deviation_review":
+            # 位置順評価：この位置より前に申告された分だけを置き換える。
+            # 1申告1判定のため、判定済みの申告への2件目は数えない
+            report = reports.get(e.get("report_id"))
+            if report is None or report["state"] != "provisional":
+                continue
+            item = report["item"]
+            direction = report["direction"]
+            if e.get("verdict") == "confirmed":
+                value = DEVIATION_SIZE_VALUES.get(report["size"], ETA_MAX)
+                item["provisional"] -= report["value"]
+                item["confirmed"] += value
+                item[direction] += value - report["value"]
+                report["value"] = value
+                report["state"] = "confirmed"
+            elif e.get("verdict") == "rejected":
+                item["provisional"] -= report["value"]
+                item[direction] -= report["value"]
+                report["value"] = 0.0
+                report["state"] = "rejected"
+            else:
+                continue
+            item["confirmation_pending_count"] -= 1
         elif kind == "deviation_resolution":
-            # 対象の軸項目の内訳
             item = _item(str(e.get("axis_item", "unclassified")))
-            # 答えと差し引き量
             answer = e.get("answer")
             amount = e.get("amount") if isinstance(e.get("amount"), (int, float)) else 0.0
-            # 現在の累積合計（差し引きの上限に使う）
             total = item["confirmed"] + item["provisional"]
             if answer == "new_axis":
-                # 新しい軸として立てる：当該項目の累積を0に戻す
                 item["confirmed"] = 0.0
                 item["provisional"] = 0.0
                 item["away"] = 0.0
                 item["under"] = 0.0
                 item["pending_confirmation"] = 0.0
+                item["baseline_total"] = None
             elif answer == "temporary":
                 item["temporary_count"] += 1
                 if e.get("pending_until_calm"):
-                    # 警告域の「一時的」：累積に残し確定待ちとして区別する。
-                    # amount が0なら現在の累積全量を確定待ちにする
                     pending = amount if amount > 0 else total
                     item["pending_confirmation"] = min(
                         total, item["pending_confirmation"] + pending)
+                    item["baseline_total"] = total
                 else:
-                    # 軸据え置きで累積を0に戻す
                     item["confirmed"] = 0.0
                     item["provisional"] = 0.0
                     item["away"] = 0.0
                     item["under"] = 0.0
                     item["pending_confirmation"] = 0.0
+                    item["baseline_total"] = None
             elif answer == "temporary_confirmed":
-                # 平常域で確定：確定待ち分を累積から差し引く
                 deduct = min(amount if amount > 0 else item["pending_confirmation"],
                              item["pending_confirmation"], total)
                 item["pending_confirmation"] -= deduct
-                # 差し引きは暫定分から先に引く（未確定の量を先に消す）
                 from_provisional = min(deduct, item["provisional"])
                 item["provisional"] -= from_provisional
                 item["confirmed"] -= deduct - from_provisional
+                _deduct_directions(item, deduct)
+                # 確定後の残りは通常の再発動条件で扱う（M14）
+                item["baseline_total"] = item["confirmed"] + item["provisional"]
             elif answer == "partial":
-                # 取り入れる分だけ差し引く（確認印済み分から。残りは累積に残す）
                 deduct = min(amount, item["confirmed"])
                 item["confirmed"] -= deduct
+                _deduct_directions(item, deduct)
+                item["baseline_total"] = item["confirmed"] + item["provisional"]
             elif answer == "hold":
-                # 保留：累積を残す（再発動は追加のずれ・期間で判断する）
                 item["hold_count"] += 1
-            # 累積の各成分は0未満にしない
+                item["baseline_total"] = total
             for key in ("confirmed", "provisional", "pending_confirmation",
                         "away", "under"):
                 if item[key] < 0:
                     item[key] = 0.0
     # 項目ごとの合計と発動判定を付ける
     for item in items.values():
-        # 累積合計（確定待ち分を含む）
         item["total"] = item["confirmed"] + item["provisional"]
         # 再発動判定に使う量（確定待ち分を外す。M14）
         item["trigger_total"] = max(0.0, item["total"] - item["pending_confirmation"])
-        # 確認フェーズ発動の要否（項目ごとの50%が主）
-        item["needs_confirmation"] = item["trigger_total"] >= AXIS_DEVIATION_THRESHOLD
+        baseline = item["baseline_total"]
+        if item["pending_confirmation"] > 0:
+            # 確定待ちの間は同じ項目の確認を出さない（M14）
+            item["needs_confirmation"] = False
+        elif item["trigger_total"] >= AXIS_DEVIATION_LIMIT:
+            item["needs_confirmation"] = True
+        elif item["trigger_total"] < AXIS_DEVIATION_THRESHOLD:
+            item["needs_confirmation"] = False
+        elif (baseline is not None and baseline >= AXIS_DEVIATION_THRESHOLD
+                and item["trigger_total"] < baseline + DEVIATION_RETRIGGER_DELTA):
+            # 保留・一部取り入れの直後は、追加のずれが一定量溜まるまで
+            # 同じ確認をくり返し出さない（M12）
+            item["needs_confirmation"] = False
+        else:
+            item["needs_confirmation"] = True
     return {
         "items": items,
-        # 全項目合計（補助指標）
         "total": sum(i["total"] for i in items.values()),
         "trigger_total": sum(i["trigger_total"] for i in items.values()),
-        # 確認フェーズ発動が必要な項目の一覧
         "needs_confirmation_items": sorted(
             name for name, i in items.items() if i["needs_confirmation"]),
         "threshold": AXIS_DEVIATION_THRESHOLD,
         "limit": AXIS_DEVIATION_LIMIT,
+        "retrigger_delta": DEVIATION_RETRIGGER_DELTA,
     }
 
 
 # 命令者／応援者の記録の集計（監査用、v6.18）
 # 応援を受けた対象（ref）が後でどうなったかは outcome 等の既存記録で追う。
-# ここでは件数・系統・文脈範囲の逸脱（詳細を渡した記録）だけを出す
+# ここでは件数・系統・文脈範囲の逸脱（詳細を渡した記録）だけを出す。
+# context_scope は自己申告のラベルであり、実際に詳細を渡していないこと
+# までは検出できない
 def commander_report(entries: list) -> dict:
     # 命令者記録の一覧
     notes = [e for e in entries

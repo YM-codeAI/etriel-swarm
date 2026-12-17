@@ -1207,6 +1207,31 @@ def test_ancestors_and_expansion_validation(tmp_path):
 
 # ---- v6.18：ずれ申告・累積計算・命令者記録 ----
 
+# 確認印つきのずれ申告を1件作る（申告 muse 系、確認 anthropic 系）
+def _confirmed_deviation(path, axis_item="item-a", direction="away",
+                         size="large"):
+    import swarm
+    report = swarm.append_deviation_report(
+        path, "ずれ", "本文", axis_item=axis_item, direction=direction,
+        size=size, origin="coordinator", lineage="muse")
+    swarm.append_deviation_review(
+        path, "確認", "本文", report_id=report["id"], verdict="confirmed",
+        reviewer="reviewer", reviewer_lineage="anthropic")
+    return report
+
+
+# 確認フェーズの答えへの人間の決定記録を作る（人間承認チャネル経由）
+def _human_deviation_decision(path, axis_item, answer, amount=0.0, ref=None):
+    import ledger
+    return ledger.append_decision(
+        path, ref or axis_item, "確認フェーズの答え", "本文",
+        decision="deferred" if answer == "hold" else "adopted",
+        votes=[], counterevidence=False, decided_by="human",
+        approval_channel="waiting-ui",
+        deviation_axis_item=axis_item, deviation_answer=answer,
+        deviation_amount=amount)
+
+
 # 確認印待ちの申告は暫定「大」で累積に入り、確認印で申告サイズに置き換わる
 def test_deviation_provisional_then_confirmed(tmp_path):
     import ledger
@@ -1255,14 +1280,10 @@ def test_deviation_both_directions_and_threshold(tmp_path):
     path = tmp_path / "ledger.jsonl"
     for direction in ("away", "under"):
         for _ in range(3):
-            swarm.append_deviation_report(
-                path, "ずれ", "本文", axis_item="item-a", direction=direction,
-                size="large", origin="coordinator", lineage="muse",
-                confirmed_by="anthropic")
+            _confirmed_deviation(path, direction=direction)
     swarm.append_deviation_report(
         path, "沿う", "本文", axis_item="item-a", direction="along",
-        size="large", origin="coordinator", lineage="muse",
-        confirmed_by="anthropic")
+        size="large", origin="coordinator", lineage="muse")
     acc = swarm.deviation_accumulation(ledger.list_entries(path))
     item = acc["items"]["item-a"]
     assert item["away"] == pytest.approx(0.30)
@@ -1281,19 +1302,22 @@ def test_deviation_temporary_pending_until_calm(tmp_path):
 
     path = tmp_path / "ledger.jsonl"
     for _ in range(6):
-        swarm.append_deviation_report(
-            path, "ずれ", "本文", axis_item="item-a", direction="away",
-            size="large", origin="coordinator", lineage="muse",
-            confirmed_by="anthropic")
+        _confirmed_deviation(path)
+    # 警告域（80<|E|<=85）では「一時的」は確定待ちとしてだけ選べる
+    swarm.append_emotion(path, "感情入力", "", value=82)
+    decision = _human_deviation_decision(path, "item-a", "temporary")
     swarm.append_deviation_resolution(
         path, "一時的", "本文", axis_item="item-a", answer="temporary",
-        pending_until_calm=True, decided_by="human")
+        pending_until_calm=True, decided_by="human",
+        decision_id=decision["id"])
     acc = swarm.deviation_accumulation(ledger.list_entries(path))
     item = acc["items"]["item-a"]
     assert item["total"] == pytest.approx(0.60)
     assert item["pending_confirmation"] == pytest.approx(0.60)
     assert item["trigger_total"] == 0.0
     assert item["needs_confirmation"] is False
+    # 平常域に戻ったら再回答なしで確定できる
+    swarm.append_emotion(path, "感情入力", "", value=70, channel="waiting-ui")
     swarm.append_deviation_resolution(
         path, "確定", "本文", axis_item="item-a",
         answer="temporary_confirmed", amount=0.60, decided_by="human")
@@ -1307,21 +1331,29 @@ def test_deviation_partial_limit(tmp_path):
     import ledger
     import swarm
 
+    import signing
     path = tmp_path / "ledger.jsonl"
-    swarm.append_deviation_report(
-        path, "ずれ", "本文", axis_item="item-a", direction="away",
-        size="large", origin="coordinator", lineage="muse",
-        confirmed_by="anthropic")
+    _confirmed_deviation(path)
     swarm.append_deviation_report(
         path, "ずれ", "本文", axis_item="item-a", direction="away",
         size="large", origin="coordinator", lineage="muse")
+    decision = _human_deviation_decision(path, "item-a", "partial", 0.20)
     with pytest.raises(ValueError):
         swarm.append_deviation_resolution(
             path, "一部", "本文", axis_item="item-a", answer="partial",
-            amount=0.20, decided_by="human")
+            amount=0.20, decided_by="human", decision_id=decision["id"])
+    # partial は軸の微調整 w_update と結び、差し引き量＝eta とする
+    proposal = swarm.append_w_proposal(
+        path, "微調整", "本文", direction="deviation:item-a:partial",
+        eta=0.10)
+    decision = _human_deviation_decision(
+        path, "item-a", "partial", 0.10, ref=proposal["id"])
+    update = swarm.append_w_update(path, proposal["id"], "微調整", "本文")
     swarm.append_deviation_resolution(
         path, "一部", "本文", axis_item="item-a", answer="partial",
-        amount=0.10, decided_by="human")
+        amount=0.10, decided_by="human", decision_id=decision["id"],
+        w_update_id=update["id"],
+        w_update_hash=signing.w_update_hash_of(update))
     acc = swarm.deviation_accumulation(ledger.list_entries(path))
     assert acc["items"]["item-a"]["confirmed"] == 0.0
     assert acc["items"]["item-a"]["provisional"] == pytest.approx(0.10)
@@ -1357,10 +1389,8 @@ def test_v618_kinds_protected_and_in_audit(tmp_path):
                  "deviation_resolution", "commander_note"):
         with pytest.raises(ValueError):
             ledger.append_entry(path, kind, "t", "b")
-    swarm.append_deviation_report(
-        path, "ずれ", "本文", axis_item="unclassified", direction="under",
-        size="medium", origin="coordinator", lineage="muse",
-        confirmed_by="anthropic")
+    _confirmed_deviation(path, axis_item="unclassified", direction="under",
+                         size="medium")
     audit = swarm.monthly_audit(ledger.list_entries(path))
     assert audit["deviation"]["items"]["unclassified"]["under"] == pytest.approx(0.05)
     assert audit["commander"]["commander_notes"] == 0
@@ -1384,4 +1414,223 @@ def test_v618_validation(tmp_path):
         swarm.append_deviation_resolution(
             path, "t", "b", axis_item="a", answer="whatever",
             decided_by="human")
+    # 確認印の自己申告（confirmed_by）は受け付けない
+    with pytest.raises(ValueError):
+        swarm.append_deviation_report(
+            path, "t", "b", axis_item="a", direction="away", size="small",
+            origin="x", lineage="muse", confirmed_by="anthropic")
     assert ledger.list_entries(path) == []
+
+
+# 人間の決定記録なし・決定の使い回しでは答えを記録できない（レビュー高1）
+def test_deviation_resolution_requires_human_decision(tmp_path):
+    import ledger
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(6):
+        _confirmed_deviation(path)
+    with pytest.raises(ValueError):
+        swarm.append_deviation_resolution(
+            path, "一時的", "本文", axis_item="item-a", answer="temporary",
+            decided_by="human")
+    # 人間承認チャネルを通っていない決定も数えない
+    fake = ledger.append_decision(
+        path, "item-a", "答え", "本文", decision="adopted", votes=[],
+        counterevidence=False, decided_by="human",
+        deviation_axis_item="item-a", deviation_answer="temporary",
+        deviation_amount=0.0)
+    with pytest.raises(ValueError):
+        swarm.append_deviation_resolution(
+            path, "一時的", "本文", axis_item="item-a", answer="temporary",
+            decided_by="human", decision_id=fake["id"])
+    decision = _human_deviation_decision(path, "item-a", "temporary")
+    swarm.append_deviation_resolution(
+        path, "一時的", "本文", axis_item="item-a", answer="temporary",
+        decided_by="human", decision_id=decision["id"])
+    acc = swarm.deviation_accumulation(ledger.list_entries(path))
+    assert acc["items"]["item-a"]["total"] == pytest.approx(0.0)
+    # 同じ決定は二度使えない
+    for _ in range(6):
+        _confirmed_deviation(path)
+    with pytest.raises(ValueError):
+        swarm.append_deviation_resolution(
+            path, "一時的", "本文", axis_item="item-a", answer="temporary",
+            decided_by="human", decision_id=decision["id"])
+
+
+# 警告域では新機軸・一部・確定する一時的を選べず、抑制域では確認自体を
+# 出せない（M13）
+def test_deviation_resolution_layer4_states(tmp_path):
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(6):
+        _confirmed_deviation(path)
+    swarm.append_emotion(path, "感情入力", "", value=82)
+    for answer in ("new_axis", "partial", "temporary"):
+        decision = _human_deviation_decision(path, "item-a", answer, 0.10)
+        with pytest.raises(ValueError):
+            swarm.append_deviation_resolution(
+                path, "答え", "本文", axis_item="item-a", answer=answer,
+                amount=0.10, decided_by="human", decision_id=decision["id"])
+    # 保留は警告域でも選べる
+    decision = _human_deviation_decision(path, "item-a", "hold")
+    swarm.append_deviation_resolution(
+        path, "保留", "本文", axis_item="item-a", answer="hold",
+        decided_by="human", decision_id=decision["id"])
+    # 抑制域では保留も記録できない
+    swarm.append_emotion(path, "感情入力", "", value=90)
+    decision = _human_deviation_decision(path, "item-a", "hold")
+    with pytest.raises(ValueError):
+        swarm.append_deviation_resolution(
+            path, "保留", "本文", axis_item="item-a", answer="hold",
+            decided_by="human", decision_id=decision["id"])
+
+
+# 保留の後は追加のずれが一定量（閾値の半分）溜まるまで再発動しない（M12）
+def test_deviation_hold_retrigger_baseline(tmp_path):
+    import ledger
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(6):
+        _confirmed_deviation(path)
+    decision = _human_deviation_decision(path, "item-a", "hold")
+    resolution = swarm.append_deviation_resolution(
+        path, "保留", "本文", axis_item="item-a", answer="hold",
+        decided_by="human", decision_id=decision["id"])
+    assert resolution["baseline_total"] == pytest.approx(0.60)
+    item = swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]
+    assert item["needs_confirmation"] is False
+    # 追加0.20（一定量0.25未満）ではまだ出ない
+    for _ in range(2):
+        _confirmed_deviation(path)
+    item = swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]
+    assert item["total"] == pytest.approx(0.80)
+    assert item["needs_confirmation"] is False
+    # 追加が一定量を超えたら再発動する
+    _confirmed_deviation(path)
+    item = swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]
+    assert item["needs_confirmation"] is True
+
+
+# 確定待ちが残る項目は、追加分が閾値に届いても確認を出さない（M14）
+def test_deviation_pending_blocks_confirmation(tmp_path):
+    import ledger
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(6):
+        _confirmed_deviation(path)
+    swarm.append_emotion(path, "感情入力", "", value=82)
+    decision = _human_deviation_decision(path, "item-a", "temporary")
+    swarm.append_deviation_resolution(
+        path, "一時的", "本文", axis_item="item-a", answer="temporary",
+        pending_until_calm=True, decided_by="human",
+        decision_id=decision["id"])
+    for _ in range(6):
+        _confirmed_deviation(path)
+    item = swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]
+    assert item["pending_confirmation"] == pytest.approx(0.60)
+    assert item["trigger_total"] == pytest.approx(0.60)
+    assert item["needs_confirmation"] is False
+
+
+# 確認印は1申告1判定で、累積は台帳上の位置順に評価する
+def test_deviation_review_single_verdict_position_order(tmp_path):
+    import ledger
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    report = swarm.append_deviation_report(
+        path, "ずれ", "本文", axis_item="item-a", direction="away",
+        size="small", origin="coordinator", lineage="muse")
+    swarm.append_deviation_review(
+        path, "確認", "本文", report_id=report["id"], verdict="confirmed",
+        reviewer="reviewer", reviewer_lineage="anthropic")
+    with pytest.raises(ValueError):
+        swarm.append_deviation_review(
+            path, "却下", "本文", report_id=report["id"], verdict="rejected",
+            reviewer="reviewer", reviewer_lineage="openai")
+    item = swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]
+    assert item["confirmed"] == pytest.approx(0.02)
+    assert item["away"] == pytest.approx(0.02)
+
+
+# partial の差し引きでは向き別内訳も同じ比率で減り、away+under=total を保つ
+def test_deviation_partial_direction_consistency(tmp_path):
+    import ledger
+    import signing
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(3):
+        _confirmed_deviation(path, direction="away")
+        _confirmed_deviation(path, direction="under")
+    proposal = swarm.append_w_proposal(
+        path, "微調整", "本文", direction="deviation:item-a:partial",
+        eta=0.10)
+    decision = _human_deviation_decision(
+        path, "item-a", "partial", 0.10, ref=proposal["id"])
+    update = swarm.append_w_update(path, proposal["id"], "微調整", "本文")
+    # 量が eta と違う partial は記録できない
+    with pytest.raises(ValueError):
+        swarm.append_deviation_resolution(
+            path, "一部", "本文", axis_item="item-a", answer="partial",
+            amount=0.05, decided_by="human", decision_id=decision["id"],
+            w_update_id=update["id"],
+            w_update_hash=signing.w_update_hash_of(update))
+    swarm.append_deviation_resolution(
+        path, "一部", "本文", axis_item="item-a", answer="partial",
+        amount=0.10, decided_by="human", decision_id=decision["id"],
+        w_update_id=update["id"],
+        w_update_hash=signing.w_update_hash_of(update))
+    item = swarm.deviation_accumulation(
+        ledger.list_entries(path))["items"]["item-a"]
+    assert item["away"] + item["under"] == pytest.approx(item["total"])
+    assert item["total"] == pytest.approx(0.50)
+    # 残りが閾値以上でも、追加のずれが一定量溜まるまで再発動しない
+    assert item["needs_confirmation"] is False
+
+
+# new_axis は axis_record と結ばなければ記録できない
+def test_deviation_new_axis_requires_axis_record(tmp_path):
+    import ledger
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(6):
+        _confirmed_deviation(path)
+    decision = _human_deviation_decision(path, "item-a", "new_axis")
+    with pytest.raises(ValueError):
+        swarm.append_deviation_resolution(
+            path, "新機軸", "本文", axis_item="item-a", answer="new_axis",
+            decided_by="human", decision_id=decision["id"])
+
+
+# ずれ申告の ref は台帳に実在する記録に id＋ハッシュで結ぶ
+def test_deviation_report_ref_binding(tmp_path):
+    import swarm
+
+    path = tmp_path / "ledger.jsonl"
+    target = _confirmed_deviation(path)
+    with pytest.raises(ValueError):
+        swarm.append_deviation_report(
+            path, "ずれ", "本文", axis_item="item-a", direction="under",
+            size="small", origin="coordinator", lineage="muse",
+            ref="no-such-entry")
+    report = swarm.append_deviation_report(
+        path, "ずれ", "本文", axis_item="item-a", direction="under",
+        size="small", origin="coordinator", lineage="muse",
+        ref=target["id"])
+    import hashlib
+    import signing
+    assert report["ref"] == target["id"]
+    assert report["ref_hash"] == hashlib.sha256(
+        signing.canonical_payload(target)).hexdigest()

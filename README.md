@@ -8,7 +8,7 @@ ETRIEL is a design and implementation for running several AI agents (including a
 
 > **Status (as of 2026-12-17)**
 > - Design document: v6.18 (`docs/etriel-swarm-design-20261217-v6-18.md`)
-> - Implemented: the ledger (append-only, hash-chained), signing operations (approval, suppression release, key rotation, and a dedicated axis namespace `etriel-axis`), recording and auditing of dependency ancestors and expansion room, establishment of the 13-item axis (signed and fixed in the ledger), deviation reports and accumulation in both directions (away / under; unconfirmed reports count provisionally as "large"; amounts pending confirmation stay in the total but are excluded from re-triggering), commander/encourager notes (given only the goal and the axis prohibitions; authority is record-only), and a monthly audit (including axis-record re-verification, deviation breakdown, and commander aggregates)
+> - Implemented: the ledger (append-only, hash-chained), signing operations (approval, suppression release, key rotation, and a dedicated axis namespace `etriel-axis`), recording and auditing of dependency ancestors and expansion room, establishment of the 13-item axis (signed and fixed in the ledger), deviation reports and accumulation in both directions (away / under; unconfirmed reports count provisionally as "large"; amounts pending confirmation stay in the total but block re-triggering; confirmation answers require a recorded human decision and are restricted by the layer-4 state), commander/encourager notes (given only the goal and the axis prohibitions; authority is record-only), and a monthly audit (including axis-record re-verification, deviation breakdown, and commander aggregates)
 > - Not yet implemented: the p-value computation of the statistical gate (phase 2), and automatic confirmation-phase triggering with approval-UI display (accumulation and the trigger decision are implemented; display and notification are wired up on the operation side)
 > - Not yet demonstrated: agents gathering and voting without a human prompting each session. Votes from the OpenAI and Google lineages have not been collected
 > - The superlinear lower-bound claim Ω(n(loglog n)^γ) that motivated this work is unpublished and unverified. It is motivation and background, not a basis for the design (see below)
@@ -115,7 +115,7 @@ Drift that fits no item is received by an unclassified bucket; when the unclassi
 
 ## How it was checked
 
-- Tests: this repository collects 98 tests, in `test_signing.py` and `test_swarm.py` (checked 2026-12-14 by a reviewer from a different lineage; there is no `test_ledger.py`). Results depend on the environment: without `ssh-keygen`, part of the signing tests error out. A count of 113 from the operational original is not this repository's count and is not used here
+- Tests: this repository collects 106 tests, in `test_signing.py` and `test_swarm.py` (90 checked 2026-12-14 by a reviewer from a different lineage; 16 deviation/commander tests added in v6.18 and run 2026-12-17 with a minimal runner, not formal pytest; there is no `test_ledger.py`). Results depend on the environment: without `ssh-keygen`, part of the signing tests error out. A count of 113 from the operational original is not this repository's count and is not used here
 - Review: the design document has been reviewed version by version by a reviewer from a different lineage (Claude), with findings reflected into the next version each time. The v6 series was reviewed against the actual files (line counts and SHA256) until no blocking findings remained
 - Operation: a first vote, a night-mode run, and a morning exception report have been carried out. The votes, however, were gathered by human prompting; voting without a human is not yet demonstrated
 - Audit: the monthly audit reports the overlap rate of dependency ancestors, the number awaiting confirmation marks, the validity of axis records (valid / invalid / unverifiable), and the currently valid axis
@@ -127,7 +127,7 @@ Drift that fits no item is received by an unclassified bucket; when the unclassi
 - `signing.py`: signing commands (approval, release, rotation, axis)
 - `swarm.py`: gates, axis records, audit
 - `ledger.py`: the ledger (append-only; records of dependency ancestors and expansion room)
-- `test_signing.py`, `test_swarm.py`: tests (90 in total; `conftest.py` is shared test configuration)
+- `test_signing.py`, `test_swarm.py`: tests (106 in total; `conftest.py` is shared test configuration)
 - Axis file (full text): the established 13-item axis. Not published; the README carries the headings only (decided by the user on 2026-12-14)
 - `etriel-knowledge-seed-20261213.json`: initial knowledge items
 - `audit.md`, `night_mode.md`, `net_checklist.md`: operating notes for the audit, night mode, and bottom net

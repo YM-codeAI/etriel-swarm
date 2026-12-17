@@ -49,7 +49,7 @@ QUICKSTART.ja.md の3段階で進めてほしい。段階0（Muse単独）で終
 ```bash
 git clone <your-fork-url>
 cd etriel-swarm
-python -m pytest test_signing.py test_swarm.py -q   # 98件
+python -m pytest test_signing.py test_swarm.py -q   # 106件
 ```
 
 `ssh-keygen` が無い環境では署名系の一部がエラーになります。
@@ -187,7 +187,7 @@ audit = swarm.monthly_audit_path(p)                 # 軸記録・鍵連鎖・�
 alerts = swarm.signing_alerts(ledger.list_entries(p))  # 鍵の根の変化・無効なローテーション
 ```
 
-ずれと命令者の記録も同じ台帳に入ります。ずれは軸項目ごとに away（軸から離れる）と under（やれるのにやらなかった側）の両方向で累積し、0.5に達した項目は確認フェーズの対象になります。命令者には目標と軸の禁止事項だけを渡し、詳細は渡しません。権限は記録のみで、採否はゲート＋人間が決めます。
+ずれと命令者の記録も同じ台帳に入ります。ずれは軸項目ごとに away（軸から離れる）と under（やれるのにやらなかった側）の両方向で累積し、0.5に達した項目は確認フェーズの対象になります。命令者には目標と軸の禁止事項だけを渡し、詳細は渡しません。権限は記録のみで、採否はゲート＋人間が決めます。確認フェーズの答え（`append_deviation_resolution`）は、人間承認チャネルを通った人間の決定記録（`decision_id`）が必須で、保留・一部取り入れの後は追加のずれが一定量（0.25）溜まるまで同じ確認は再発動しません。
 
 ```python
 swarm.append_deviation_report(
