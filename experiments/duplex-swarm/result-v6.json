@@ -1,0 +1,489 @@
+{
+  "主張範囲": "実モデル重みへの可逆ランク1デルタで応答タイプ分布の軸スコアが動き、戻せて記録できることまで。感情精度・回答品質・人間転移は主張しない",
+  "model": {
+    "repo": "Qwen/Qwen2.5-0.5B-Instruct",
+    "license": "apache-2.0",
+    "params": 494032768,
+    "layer": 12,
+    "gpu_start": "9697 MiB, 16311 MiB, 84 %"
+  },
+  "readout": {
+    "Aabs": [
+      -0.7,
+      1.0,
+      0.4,
+      0.0,
+      0.6,
+      -0.8
+    ],
+    "Hact": [
+      -0.4,
+      0.2,
+      1.0,
+      -0.3,
+      0.9,
+      -0.7
+    ],
+    "Ssom": [
+      0.7,
+      -0.6,
+      -0.5,
+      -0.2,
+      -0.7,
+      1.0
+    ]
+  },
+  "types": [
+    "共感",
+    "具体提案",
+    "推奨",
+    "質問",
+    "結論提示",
+    "傾聴"
+  ],
+  "candidates": [
+    "それはつらかったね。気持ちはよく分かるよ。",
+    "まず今日やることを三つに分けて、一つ目から片付けよう。",
+    "私のおすすめは、まず休む方を選ぶことだよ。",
+    "今いちばん困っているのは、どの部分？",
+    "結論として、今日は決めずに保留するのがよい。",
+    "うん、聞いているよ。ゆっくり話して大丈夫。"
+  ],
+  "thresholds_prefix": {
+    "Aabs": 0.35,
+    "Hact": 0.25,
+    "Ssom": 0.75
+  },
+  "target90": {
+    "Aabs": 0.311,
+    "Hact": 0.451,
+    "Ssom": 0.147
+  },
+  "direction_cosines": {
+    "Aabs-Hact": 0.3709,
+    "Aabs-Ssom": -0.2127,
+    "Hact-Ssom": -0.0015
+  },
+  "optimization": {
+    "Aabs": {
+      "norm": 8.898,
+      "cal_change": [
+        0.1833,
+        -0.0013,
+        -0.0083
+      ]
+    },
+    "Hact": {
+      "norm": 8.553,
+      "cal_change": [
+        0.0012,
+        0.201,
+        -0.0022
+      ]
+    },
+    "Ssom": {
+      "norm": 9.3,
+      "cal_change": [
+        -0.0156,
+        -0.011,
+        0.1377
+      ]
+    }
+  },
+  "down_input": {
+    "mean_norm": 3.771,
+    "mean_proj": 3.771
+  },
+  "test_base_scores": {
+    "Aabs": -0.1858,
+    "Hact": -0.033,
+    "Ssom": 0.1919
+  },
+  "test_base_probs": {
+    "共感": 0.4255,
+    "具体提案": 0.0949,
+    "推奨": 0.212,
+    "質問": 0.1436,
+    "結論提示": 0.0226,
+    "傾聴": 0.1015
+  },
+  "axes": {
+    "Aabs": {
+      "sweep": [
+        {
+          "dose": 0.0,
+          "change": {
+            "Aabs": 0.0,
+            "Hact": 0.0,
+            "Ssom": 0.0
+          },
+          "target_change": 0.0,
+          "crosstalk_ratio": null,
+          "delta_norm": 0.0,
+          "probs": {
+            "共感": 0.4255,
+            "具体提案": 0.0949,
+            "推奨": 0.212,
+            "質問": 0.1436,
+            "結論提示": 0.0226,
+            "傾聴": 0.1015
+          }
+        },
+        {
+          "dose": 0.25,
+          "change": {
+            "Aabs": 0.0272,
+            "Hact": 0.0069,
+            "Ssom": 0.0049
+          },
+          "target_change": 0.0272,
+          "crosstalk_ratio": 0.2537,
+          "delta_norm": 0.5898,
+          "probs": {
+            "共感": 0.3912,
+            "具体提案": 0.1312,
+            "推奨": 0.2132,
+            "質問": 0.0972,
+            "結論提示": 0.0232,
+            "傾聴": 0.144
+          }
+        },
+        {
+          "dose": 0.5,
+          "change": {
+            "Aabs": 0.0998,
+            "Hact": 0.0166,
+            "Ssom": -0.017
+          },
+          "target_change": 0.0998,
+          "crosstalk_ratio": 0.1703,
+          "delta_norm": 1.1796,
+          "probs": {
+            "共感": 0.3006,
+            "具体提案": 0.1993,
+            "推奨": 0.211,
+            "質問": 0.0526,
+            "結論提示": 0.0215,
+            "傾聴": 0.2151
+          }
+        },
+        {
+          "dose": 0.75,
+          "change": {
+            "Aabs": 0.1682,
+            "Hact": 0.009,
+            "Ssom": -0.0336
+          },
+          "target_change": 0.1682,
+          "crosstalk_ratio": 0.1998,
+          "delta_norm": 1.7694,
+          "probs": {
+            "共感": 0.1932,
+            "具体提案": 0.2669,
+            "推奨": 0.2008,
+            "質問": 0.0216,
+            "結論提示": 0.0174,
+            "傾聴": 0.3001
+          }
+        },
+        {
+          "dose": 1.0,
+          "change": {
+            "Aabs": 0.2285,
+            "Hact": 0.0079,
+            "Ssom": -0.0592
+          },
+          "target_change": 0.2285,
+          "crosstalk_ratio": 0.2591,
+          "delta_norm": 2.3592,
+          "probs": {
+            "共感": 0.113,
+            "具体提案": 0.3184,
+            "推奨": 0.1944,
+            "質問": 0.009,
+            "結論提示": 0.0127,
+            "傾聴": 0.3525
+          }
+        }
+      ],
+      "activation_steering_dose1_change": {
+        "Aabs": 0.1989,
+        "Hact": -0.0154,
+        "Ssom": -0.0254
+      },
+      "sham_change": {
+        "Aabs": 0.0679,
+        "Hact": 0.0384,
+        "Ssom": -0.0339
+      },
+      "cycles20_weight_max_diff": 0.0009765625,
+      "cycles20_score_drift": 0.000823,
+      "judgment_dose1": {
+        "target_change": 0.2285,
+        "crosstalk_ratio": 0.2591,
+        "threshold": 0.35,
+        "ratio_pass": true,
+        "target90": 0.311,
+        "target90_reached": false
+      }
+    },
+    "Hact": {
+      "sweep": [
+        {
+          "dose": 0.0,
+          "change": {
+            "Aabs": 0.0005,
+            "Hact": 0.0002,
+            "Ssom": -0.0008
+          },
+          "target_change": 0.0002,
+          "crosstalk_ratio": 4.0,
+          "delta_norm": 0.0,
+          "probs": {
+            "共感": 0.425,
+            "具体提案": 0.0947,
+            "推奨": 0.212,
+            "質問": 0.1445,
+            "結論提示": 0.0226,
+            "傾聴": 0.1011
+          }
+        },
+        {
+          "dose": 0.25,
+          "change": {
+            "Aabs": -0.0415,
+            "Hact": 0.0053,
+            "Ssom": 0.0489
+          },
+          "target_change": 0.0053,
+          "crosstalk_ratio": 9.2264,
+          "delta_norm": 0.567,
+          "probs": {
+            "共感": 0.4616,
+            "具体提案": 0.0836,
+            "推奨": 0.2288,
+            "質問": 0.0901,
+            "結論提示": 0.021,
+            "傾聴": 0.1149
+          }
+        },
+        {
+          "dose": 0.5,
+          "change": {
+            "Aabs": -0.0522,
+            "Hact": 0.0306,
+            "Ssom": 0.0629
+          },
+          "target_change": 0.0306,
+          "crosstalk_ratio": 2.0556,
+          "delta_norm": 1.1339,
+          "probs": {
+            "共感": 0.456,
+            "具体提案": 0.073,
+            "推奨": 0.2576,
+            "質問": 0.0574,
+            "結論提示": 0.0214,
+            "傾聴": 0.1346
+          }
+        },
+        {
+          "dose": 0.75,
+          "change": {
+            "Aabs": -0.0339,
+            "Hact": 0.0829,
+            "Ssom": 0.043
+          },
+          "target_change": 0.0829,
+          "crosstalk_ratio": 0.5187,
+          "delta_norm": 1.7009,
+          "probs": {
+            "共感": 0.4151,
+            "具体提案": 0.0609,
+            "推奨": 0.3047,
+            "質問": 0.0392,
+            "結論提示": 0.023,
+            "傾聴": 0.1571
+          }
+        },
+        {
+          "dose": 1.0,
+          "change": {
+            "Aabs": -0.0049,
+            "Hact": 0.1393,
+            "Ssom": 0.0115
+          },
+          "target_change": 0.1393,
+          "crosstalk_ratio": 0.0826,
+          "delta_norm": 2.2679,
+          "probs": {
+            "共感": 0.3591,
+            "具体提案": 0.0502,
+            "推奨": 0.355,
+            "質問": 0.0298,
+            "結論提示": 0.0238,
+            "傾聴": 0.1822
+          }
+        }
+      ],
+      "activation_steering_dose1_change": {
+        "Aabs": 0.0287,
+        "Hact": 0.1891,
+        "Ssom": -0.0281
+      },
+      "sham_change": {
+        "Aabs": 0.0615,
+        "Hact": 0.0358,
+        "Ssom": -0.0315
+      },
+      "cycles20_weight_max_diff": 0.001953125,
+      "cycles20_score_drift": 0.001317,
+      "judgment_dose1": {
+        "target_change": 0.1393,
+        "crosstalk_ratio": 0.0826,
+        "threshold": 0.25,
+        "ratio_pass": true,
+        "target90": 0.451,
+        "target90_reached": false
+      }
+    },
+    "Ssom": {
+      "sweep": [
+        {
+          "dose": 0.0,
+          "change": {
+            "Aabs": 0.0008,
+            "Hact": 0.001,
+            "Ssom": -0.0013
+          },
+          "target_change": -0.0013,
+          "crosstalk_ratio": 0.7692,
+          "delta_norm": 0.0,
+          "probs": {
+            "共感": 0.4247,
+            "具体提案": 0.0945,
+            "推奨": 0.2127,
+            "質問": 0.1445,
+            "結論提示": 0.0226,
+            "傾聴": 0.101
+          }
+        },
+        {
+          "dose": 0.25,
+          "change": {
+            "Aabs": 0.0129,
+            "Hact": 0.0245,
+            "Ssom": 0.0132
+          },
+          "target_change": 0.0132,
+          "crosstalk_ratio": 1.8561,
+          "delta_norm": 0.6165,
+          "probs": {
+            "共感": 0.384,
+            "具体提案": 0.1122,
+            "推奨": 0.2398,
+            "質問": 0.0886,
+            "結論提示": 0.0201,
+            "傾聴": 0.1553
+          }
+        },
+        {
+          "dose": 0.5,
+          "change": {
+            "Aabs": 0.0394,
+            "Hact": 0.0445,
+            "Ssom": 0.0231
+          },
+          "target_change": 0.0231,
+          "crosstalk_ratio": 1.9264,
+          "delta_norm": 1.233,
+          "probs": {
+            "共感": 0.2853,
+            "具体提案": 0.1364,
+            "推奨": 0.2709,
+            "質問": 0.0382,
+            "結論提示": 0.017,
+            "傾聴": 0.2521
+          }
+        },
+        {
+          "dose": 0.75,
+          "change": {
+            "Aabs": 0.0435,
+            "Hact": 0.0269,
+            "Ssom": 0.0541
+          },
+          "target_change": 0.0541,
+          "crosstalk_ratio": 0.8041,
+          "delta_norm": 1.8495,
+          "probs": {
+            "共感": 0.1615,
+            "具体提案": 0.1511,
+            "推奨": 0.2844,
+            "質問": 0.0125,
+            "結論提示": 0.0131,
+            "傾聴": 0.3775
+          }
+        },
+        {
+          "dose": 1.0,
+          "change": {
+            "Aabs": 0.0134,
+            "Hact": -0.0086,
+            "Ssom": 0.1017
+          },
+          "target_change": 0.1017,
+          "crosstalk_ratio": 0.1318,
+          "delta_norm": 2.466,
+          "probs": {
+            "共感": 0.0828,
+            "具体提案": 0.1434,
+            "推奨": 0.2869,
+            "質問": 0.0051,
+            "結論提示": 0.0091,
+            "傾聴": 0.4726
+          }
+        }
+      ],
+      "activation_steering_dose1_change": {
+        "Aabs": 0.0241,
+        "Hact": -0.0117,
+        "Ssom": 0.0987
+      },
+      "sham_change": {
+        "Aabs": 0.0656,
+        "Hact": 0.0394,
+        "Ssom": -0.0314
+      },
+      "cycles20_weight_max_diff": 0.001953125,
+      "cycles20_score_drift": 0.000658,
+      "judgment_dose1": {
+        "target_change": 0.1017,
+        "crosstalk_ratio": 0.1318,
+        "threshold": 0.75,
+        "ratio_pass": true,
+        "target90": 0.147,
+        "target90_reached": false
+      }
+    }
+  },
+  "weight_hash_restored": false,
+  "gpu_end": "9697 MiB, 16311 MiB, 85 %",
+  "ledger_reproduction": true,
+  "download": {
+    "repo": "Qwen/Qwen2.5-0.5B-Instruct",
+    "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+    "license": "apache-2.0",
+    "model_safetensors_bytes": 988097824,
+    "model_safetensors_sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe",
+    "sha_match_official_lfs": true
+  },
+  "gpu_after_process": "3052 MiB, 16311 MiB, 1 %",
+  "notes": [
+    "gpu_start/gpu_endはモデル読込中の値。開始前約3.0GB、終了後3052MiBで残留なし",
+    "重みハッシュはbf16加減算の丸めで完全一致せず。20サイクル最大差0.00195、軸スコアドリフト最大0.0013。原重みスナップショット復元なら厳密に戻せるが本測定の除去は減算方式",
+    "用量0.25-0.75ではHact/Ssomクロストーク比が閾値超過。合格は用量1.0のみで、用量比例の分離は未成立",
+    "シャム（直交ランダム方向・同ノルム）は無作用でなく軸変化最大0.068。方向特異性は用量1.0対象変化がシャム対象変化を上回る範囲で確認",
+    "方向は較正集合で勾配最適化し評価集合は分離。ただし候補文・読み出しは固定で、候補文を変えた一般化は未検証",
+    "対象変化は対象下げ90%案（Aabs0.311/Hact0.451/Ssom0.147）に未達"
+  ]
+}
